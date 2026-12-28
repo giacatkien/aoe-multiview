@@ -20,11 +20,14 @@ Số người tự chọn theo số luồng RTMP/SRT **đang có hình** lúc b�
 |---|---|
 | 4 | 1 to, 3 nhỏ, 4 camera |
 | 3 | 1 to, 2 nhỏ, 3 camera |
-| 2 hoặc ít hơn | 1 to ở góc trên trái, 1 nhỏ bên phải, 2 camera hàng dưới cùng |
+| 2 | 1 to ở góc trên trái, 1 nhỏ bên phải, 2 camera hàng dưới cùng |
+| 1 | 1 to ở trên, 2 camera bên dưới |
+
+Chế độ 1 người lấy camera của người đang xem, cộng thêm một camera khác theo thứ tự từ `cam 1` (ưu tiên camera đang có hình). Muốn đổi camera thì chọn tay trong **Tools > AOE Multiview**. Nếu chỉ có 1 camera thì camera nằm giữa.
 
 Có người vào thêm hoặc rớt mạng khi đang ở nhiều màn thì bố cục giữ nguyên. Bấm phím về rồi bấm lại để đếm lại.
 
-Muốn luôn hiện đúng 2, 3 hoặc 4 người: chọn ở **Tools > AOE Multiview > Số người hiện**. Đổi lúc đang ở nhiều màn thì thấy ngay.
+Muốn luôn hiện đúng 1, 2, 3 hoặc 4 người: chọn ở **Tools > AOE Multiview > Số người hiện**. Đổi lúc đang ở nhiều màn thì thấy ngay.
 
 ## Khung, bảng tên và nền
 
@@ -76,7 +79,7 @@ Vào **Tools > AOE Multiview** để xem kết quả nhận diện. Nếu sai, c
 ## Tự sắp xếp vị trí
 
 1. Bấm phím để vào nhiều màn, kéo các ô trong khung xem của OBS.
-2. Vào **Tools > AOE Multiview**, bấm **Lưu vị trí các ô hiện tại làm bố cục riêng**. Bố cục 2, 3 và 4 người được lưu riêng.
+2. Vào **Tools > AOE Multiview**, bấm **Lưu vị trí các ô hiện tại làm bố cục riêng**. Bố cục 1, 2, 3 và 4 người được lưu riêng.
 
 Có thể thêm logo, khung viền của bạn vào scene **AOE MULTIVIEW**. Plugin chỉ di chuyển các ô của nó. Muốn dùng ảnh nền riêng thì bỏ chọn nền mờ.
 

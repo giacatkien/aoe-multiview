@@ -12,12 +12,12 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("AOE Multiview cho OBS Studio")]
 [assembly: AssemblyProduct("AOE Multiview")]
-[assembly: AssemblyVersion("1.5.1.0")]
-[assembly: AssemblyFileVersion("1.5.1.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 static class Program
 {
-    public const string Version = "1.5.1";
+    public const string Version = "1.6.0";
     const string Id = "aoe-multiview";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Id;
     static readonly Version MinObs = new Version(33, 0);
@@ -222,7 +222,7 @@ class MainForm : Form
 
         Label about = MakeLabel(
             "•  Bấm một phím: màn game đang xem thu nhỏ thành màn chính,\n    các màn còn lại và camera trượt vào, kiểu vMix\n" +
-            "•  Chế độ 2, 3 và 4 người\n" +
+            "•  Chế độ 1, 2, 3 và 4 người\n" +
             "•  Tự nhận diện scene của từng người chơi", 0, 0, 500, 112, Font, Text1);
         about.Padding = new Padding(16, 12, 16, 8);
         about.BackColor = Panel;

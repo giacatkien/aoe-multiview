@@ -45,7 +45,7 @@ struct config {
 	char cam[MAXP][NAME_LEN];
 	char scene[NAME_LEN];
 	char back[NAME_LEN]; /* "" = scene truoc do */
-	int count;            /* 0 = tu dong theo so luong dang phat, hoac 2..4 */
+	int count;            /* 0 = tu dong theo so luong dang phat, hoac 1..4 */
 	bool audio_focus;     /* chi phat tieng man chinh khi o nhieu man */
 	char layout[16], entry[16], easing[16], game_fit[16], cam_fit[16];
 	float margin, gap, duration, stagger;
@@ -101,6 +101,7 @@ static struct {
 static struct config cfg;
 static struct player players[MAXP];
 static int order[MAXP], order_count; /* nhung nguoi dang hien; order[0] la man chinh */
+static bool cam_on[MAXP];  /* camera nao dang hien; che do 1 nguoi co ca camera cua nguoi khac */
 static bool ready, expanded, busy;
 static bool inside; /* dang o scene nhieu man */
 static char prev_scene[NAME_LEN];
@@ -151,15 +152,26 @@ static struct box make_box(float x, float y, float w, float h)
 	return b;
 }
 
+static int cam_total(void)
+{
+	int n = 0;
+	for (int i = 0; i < MAXP; i++)
+		n += cam_on[i];
+	return n;
+}
+
 static bool any_camera(void)
 {
+	if (order_count == 1)
+		return cam_total() > 0;
 	for (int i = 0; i < MAXP; i++)
 		if (players[i].valid && *players[i].cam)
 			return true;
 	return false;
 }
 
-/* Khung theo VI TRI cho che do n nguoi: [0] man chinh, [1..n-1] man phu, [n..2n-1] camera */
+/* Khung theo VI TRI cho che do n nguoi: [0] man chinh, [1..n-1] man phu, [n..2n-1] camera.
+ * Rieng 1 nguoi: [0] man chinh, [1..2] camera. */
 static void layout_boxes(int n, struct box *out)
 {
 	float W, H;
@@ -168,7 +180,16 @@ static void layout_boxes(int n, struct box *out)
 	const bool left = is(cfg.layout, "left");
 	const int rows = n - 1;
 
-	if (n == 2) {
+	if (n == 1) {
+		/* man chinh ap mep tren, hai camera 16:9 ben duoi rong vua bang man chinh: ca khoi kin chieu cao */
+		const float main_w = min(inner, ((H - 2 * m - g) * ASPECT + g / 2) / 1.5f), main_h = main_w / ASPECT;
+		const float cam_w = (main_w - g) / 2, cam_h = cam_w / ASPECT;
+		const float x = (W - main_w) / 2, top = any_camera() ? m : (H - main_h) / 2;
+		const bool alone = cam_total() < 2;
+		out[0] = make_box(x, top, main_w, main_h);
+		out[1] = make_box(alone ? (W - cam_w) / 2 : x, top + main_h + g, cam_w, cam_h);
+		out[2] = make_box(x + cam_w + g, top + main_h + g, cam_w, cam_h);
+	} else if (n == 2) {
 		/* man chinh o goc tren, man phu ben canh, hai camera hang duoi cung va nho hon man phu */
 		const float main_w = 0.65f * (inner - g), main_h = main_w / ASPECT;
 		/* man phu nam lot trong ngan khung cua no, khong cham vien ngan */
@@ -200,7 +221,7 @@ static void layout_boxes(int n, struct box *out)
 	}
 
 	if (is(cfg.layout, "custom")) {
-		for (int i = 0; i < n * 2; i++) {
+		for (int i = 0; i < max(n * 2, 3); i++) {
 			const struct box *c = &cfg.custom[n][i];
 			if (cfg.has_custom[n][i])
 				out[i] = make_box(c->x * W, c->y * H, c->w * W, c->h * H);
@@ -393,9 +414,11 @@ static bool collect_item(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
 static const char *slot_name(int slot)
 {
 	const struct player *p = &players[slot % MAXP];
+	if (slot >= MAXP)
+		return p->cam;
 	if (!p->valid)
 		return "";
-	return slot >= MAXP ? p->cam : *p->media ? p->media : p->game;
+	return *p->media ? p->media : p->game;
 }
 
 static int get_tag(obs_sceneitem_t *item)
@@ -808,7 +831,7 @@ static void resolve_players(const char *current)
 		int found = 0;
 		for (int i = 0; i < MAXP; i++)
 			found += players[i].valid;
-		if (pass == 1 && found >= 2)
+		if (pass == 1 && found >= 1)
 			break; /* da co luong mang; khong doan them tu webcam, quay man hinh */
 		for (char **name = scenes; name && *name; name++) {
 			size_t len;
@@ -833,7 +856,7 @@ static void resolve_players(const char *current)
 	bfree(scenes);
 
 	for (int i = 0; i < MAXP; i++) {
-		if (!players[i].valid || is(cfg.cam[i], NONE_VALUE))
+		if (is(cfg.cam[i], NONE_VALUE))
 			continue;
 		if (*cfg.cam[i]) {
 			copy_name(players[i].cam, cfg.cam[i]);
@@ -881,6 +904,23 @@ static bool player_live(int i)
 	return stream_live(slot_name(i));
 }
 
+/* Che do 1 nguoi co hai camera: cua nguoi o man chinh, roi toi camera khac theo thu tu, uu tien cai dang phat */
+static void choose_cams(int main)
+{
+	int n = 0;
+	for (int pass = 0; pass < 3; pass++) {
+		for (int i = 0; i < MAXP && n < 2; i++) {
+			bool ok = *players[i].cam && !cam_on[i];
+			for (int k = 0; k < MAXP && ok; k++)
+				ok = !cam_on[k] || !is(players[k].cam, players[i].cam);
+			if (!ok || (pass == 0 && i != main) || (pass == 1 && !stream_live(players[i].cam)))
+				continue;
+			cam_on[i] = true;
+			n++;
+		}
+	}
+}
+
 /* Quyet dinh ai duoc hien: man chinh truoc, nhung nguoi con lai giu dung thu tu danh sach.
  * Tu dong: moi nguoi dang phat. Co dinh n nguoi: uu tien nguoi dang phat. */
 static void choose_order(int main)
@@ -899,6 +939,7 @@ static void choose_order(int main)
 				main = i;
 	}
 	order_count = 0;
+	memset(cam_on, 0, sizeof(cam_on));
 	if (main < 0)
 		return;
 	take[main] = true;
@@ -906,17 +947,25 @@ static void choose_order(int main)
 	for (int i = 0; i < MAXP; i++)
 		if (n < limit && !take[i] && players[i].valid && player_live(i))
 			take[i] = ++n > 0;
-	/* chua du 2 luong thi van chia man, de nut bam khong bao gio im re. Chua co luong nao
+	/* 1 luong thi vao che do 1 nguoi; khong co camera nao thi van chia man, vi chi thu nho mot hinh la vo
+	 * nghia. Chua co luong nao
 	 * (OBS vua mo, chua kip ket noi) thi coi nhu moi nguoi deu choi. */
 	const bool none_live = n == 1 && !player_live(main);
+	bool has_cam = false;
 	for (int i = 0; i < MAXP; i++)
-		if (n < limit && (cfg.count || n < 2 || none_live) && !take[i] && players[i].valid)
+		has_cam = has_cam || *players[i].cam;
+	for (int i = 0; i < MAXP; i++)
+		if (n < limit && (cfg.count || (n < 2 && !has_cam) || none_live) && !take[i] && players[i].valid)
 			take[i] = ++n > 0;
 
 	order[order_count++] = main;
 	for (int i = 0; i < MAXP; i++)
 		if (take[i] && i != main)
 			order[order_count++] = i;
+	if (order_count == 1)
+		choose_cams(main);
+	else
+		memcpy(cam_on, take, sizeof(cam_on));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1040,7 +1089,7 @@ static void home_boxes(bool shown[NSLOT], struct box home[NSLOT])
 	struct box by_pos[NSLOT];
 	const int n = order_count;
 	memset(shown, 0, sizeof(bool) * NSLOT);
-	if (n < 2)
+	if (n < 1)
 		return;
 	layout_boxes(n, by_pos);
 	for (int i = 0; i < n; i++) {
@@ -1049,7 +1098,7 @@ static void home_boxes(bool shown[NSLOT], struct box home[NSLOT])
 	}
 	int c = n;
 	for (int p = 0; p < MAXP; p++) {
-		if (shown[p]) {
+		if (cam_on[p]) {
 			shown[MAXP + p] = true;
 			home[MAXP + p] = by_pos[c++];
 		}
@@ -1221,15 +1270,28 @@ static void free_labels(void)
 	memset(labels, 0, sizeof(labels));
 }
 
-/* 2 nguoi thi hinh 16:9 khong lap kin man duoc: gom cho con lai vao hai ngan co khung, mot ngan
- * quanh man phu, mot ngan quanh hang camera. 3-4 nguoi cac o da kin man nen khong can. */
+/* 1-2 nguoi thi hinh 16:9 khong lap kin man duoc: gom cho con lai vao hai ngan co khung: 2 nguoi
+ * thi quanh man phu va quanh hang camera, 1 nguoi thi hai ben man chinh. 3-4 nguoi cac o da kin man nen khong can. */
 static void find_bays(struct view_plan *v)
 {
 	struct box b[NSLOT];
 	float W, H;
-	if (order_count != 2 || is(cfg.layout, "custom"))
+	if (order_count > 2 || is(cfg.layout, "custom"))
 		return;
 	canvas_size(&W, &H);
+	if (order_count == 1) {
+		layout_boxes(1, b);
+		const float w = b[0].x - cfg.gap - cfg.margin;
+		const float h = any_camera() ? b[1].y + b[1].h - b[0].y : b[0].h;
+		if (w < 0.04f * W)
+			return;
+		for (int i = 0; i < 2; i++) {
+			const struct box r = make_box(i ? W - cfg.margin - w : cfg.margin, b[0].y, w, h);
+			v->bay[v->bays++] = r;
+			v->blank[v->blanks++] = r;
+		}
+		return;
+	}
 	layout_boxes(2, b);
 	const struct box *main = &b[0], *side = &b[1];
 	const float pad = (main->h - side->h) / 2;
@@ -1271,6 +1333,21 @@ static void hold_names(bool hold)
 	LeaveCriticalSection(&lock);
 }
 
+/* "CAM XUÂN THỨ" -> "XUÂN THỨ"; "cam 2" chi co so thi khong co ten */
+static void name_from_cam(const char *cam, char *who)
+{
+	size_t len = 0;
+	const char *at = find_cam_word(cam, &len);
+	char rest[NAME_LEN];
+	copy_name(rest, cam);
+	if (at)
+		snprintf(rest, sizeof(rest), "%.*s%s", (int)(at - cam), cam, at + len);
+	const char *start = rest + strspn(rest, " -_:.()[]0123456789");
+	copy_name(who, start);
+	for (size_t n = strlen(who); n && strchr(" -_:.()[]", who[n - 1]);)
+		who[--n] = 0;
+}
+
 /* Soan lai `plan` theo nguoi choi, bo cuc va cai dat hien tai */
 static void update_view(void)
 {
@@ -1279,7 +1356,7 @@ static void update_view(void)
 	obs_source_t *t[2];
 	float W, H;
 	home_boxes(shown, next.home);
-	if (order_count < 2 || !get_targets(t))
+	if (order_count < 1 || !get_targets(t))
 		return;
 	canvas_size(&W, &H);
 
@@ -1308,6 +1385,15 @@ static void update_view(void)
 	}
 	for (int i = 0; i < order_count; i++)
 		set_label(order[i], players[order[i]].game, (int)(H * 0.022f));
+	for (int p = 0; p < MAXP; p++) {
+		char who[NAME_LEN];
+		if (!cam_on[p] || shown[p])
+			continue;
+		copy_name(who, players[p].game);
+		if (!*who)
+			name_from_cam(players[p].cam, who);
+		set_label(p, who, (int)(H * 0.022f));
+	}
 
 	EnterCriticalSection(&lock);
 	next.hold = plan.hold;
@@ -1976,12 +2062,12 @@ static void free_audio(struct audio_set *a)
 
 /* Camera co dang nam trong scene cua nguoi choi (tuc binh thuong van nghe thay) khong.
  * Neu khong thi nhieu man cung khong phat no: luong camera hay kem tieng game, nghe se bi lap. */
-static bool cam_heard(int player)
+static bool cam_heard(int cam_slot, int player)
 {
 	struct audio_set scene = {0}, cam = {0};
 	bool heard = false;
 	collect_named(&scene, players[player].game);
-	collect_named(&cam, players[player].cam);
+	collect_named(&cam, players[cam_slot].cam);
 	for (int i = 0; i < cam.count; i++)
 		heard = heard || audio_has(&scene, obs_source_get_uuid(cam.src[i]));
 	free_audio(&scene);
@@ -2044,13 +2130,16 @@ static void focus_audio(int player)
 		return;
 	struct audio_set keep = {0}, others = {0};
 	collect_named(&keep, slot_name(player));
-	collect_named(cam_heard(player) ? &keep : &others, slot_name(player + MAXP));
+	collect_named(cam_heard(player, player) ? &keep : &others, slot_name(player + MAXP));
 	for (int i = 0; i < order_count; i++) {
 		if (order[i] == player)
 			continue;
 		collect_named(&others, slot_name(order[i]));
 		collect_named(&others, slot_name(order[i] + MAXP));
 	}
+	for (int i = 0; i < MAXP && order_count == 1; i++)
+		if (cam_on[i] && i != player)
+			collect_named(cam_heard(i, player) ? &keep : &others, slot_name(i + MAXP));
 
 	for (int i = held_count - 1; i >= 0; i--) {
 		if (audio_has(&others, held[i].uuid) && !audio_has(&keep, held[i].uuid))
@@ -2092,9 +2181,8 @@ static void enter(const char *from_scene)
 
 	const int before = order_count ? order[0] : -1;
 	resolve_players(from_scene);
-	if (player_count() < 2) {
-		warn("Chỉ nhận diện được %d người chơi, cần ít nhất 2. Mở Tools > AOE Multiview để chọn.",
-		     player_count());
+	if (player_count() < 1) {
+		warn("Chưa nhận diện được người chơi nào. Mở Tools > AOE Multiview để chọn.");
 		return;
 	}
 	obs_source_t *src = obs_get_source_by_name(cfg.scene);
@@ -2248,7 +2336,7 @@ static void adopt_scene(void)
 	choose_order(order_count ? order[0] : -1); /* so luong co the da doi tu lan truoc */
 	inside = true;
 	expanded = false;
-	if (order_count >= 2) {
+	if (order_count >= 1) {
 		obs_source_t *src = obs_get_source_by_name(cfg.scene);
 		if (src && obs_scene_from_source(src))
 			sync_items(obs_scene_from_source(src));
@@ -2274,9 +2362,9 @@ static void handle_request(enum request req)
 	} else if (*now && !is(now, cfg.scene)) {
 		enter(now);
 	} else if (*now) {
-		if (!inside || order_count < 2)
+		if (!inside || order_count < 1)
 			adopt_scene();
-		if (order_count < 2)
+		if (order_count < 1)
 			return;
 		if (expanded || (running && phase == PHASE_EXIT))
 			go_home();
@@ -2379,7 +2467,7 @@ static void parse_custom(const char *text, int n)
 	int pos;
 	struct box b = {0};
 	while (text && sscanf(text, "%d:%f,%f,%f,%f", &pos, &b.x, &b.y, &b.w, &b.h) == 5) {
-		if (pos >= 0 && pos < n * 2) {
+		if (pos >= 0 && pos < max(n * 2, 3)) {
 			cfg.custom[n][pos] = b;
 			cfg.has_custom[n][pos] = true;
 		}
@@ -2404,7 +2492,7 @@ static void read_config(obs_data_t *s)
 		copy_name(cfg.scene, DEFAULT_SCENE);
 	copy_name(cfg.back, obs_data_get_string(s, "return_scene"));
 	cfg.count = (int)obs_data_get_int(s, "count");
-	if (cfg.count < 2 || cfg.count > MAXP)
+	if (cfg.count < 1 || cfg.count > MAXP)
 		cfg.count = 0;
 	cfg.audio_focus = obs_data_get_bool(s, "audio_focus");
 	cfg.frame = obs_data_get_bool(s, "frame");
@@ -2422,7 +2510,7 @@ static void read_config(obs_data_t *s)
 	if (cfg.duration < 0.05f)
 		cfg.duration = 0.05f;
 	cfg.stagger = (float)obs_data_get_int(s, "stagger") / 1000.0f;
-	for (int n = 2; n <= MAXP; n++) {
+	for (int n = 1; n <= MAXP; n++) {
 		snprintf(key, sizeof(key), "custom_layout%d", n);
 		parse_custom(obs_data_get_string(s, key), n);
 	}
@@ -2543,7 +2631,7 @@ static void describe_players(struct dstr *out)
 	for (int i = 0; i < MAXP; i++) {
 		const struct player *p = &players[i];
 		if (!p->valid) {
-			add_line(out, "Người chơi %d: chưa có", i + 1);
+			add_line(out, "Người chơi %d: chưa có%s%s", i + 1, *p->cam ? "  |  camera: " : "", p->cam);
 			continue;
 		}
 		add_line(out, "Người chơi %d: %s (%s)  |  camera: %s%s", i + 1, p->game,
@@ -2553,10 +2641,10 @@ static void describe_players(struct dstr *out)
 		describe_stream(out, p->cam);
 	}
 	describe_same_stream(out);
-	if (order_count >= 2)
+	if (order_count >= 1)
 		add_line(out, "Bấm phím bây giờ sẽ vào chế độ %d người.", order_count);
 	else
-		add_line(out, "Cần ít nhất 2 người chơi.");
+		add_line(out, "Chưa nhận diện được người chơi nào.");
 }
 
 static void show_status(obs_properties_t *props, const char *head)
@@ -2625,7 +2713,7 @@ static bool on_save_layout(obs_properties_t *props, obs_property_t *p, void *dat
 
 	canvas_size(&W, &H);
 	home_boxes(shown, home);
-	if (n >= 2 && !anim_running(NULL) && !expanded && get_targets(t)) {
+	if (n >= 1 && !anim_running(NULL) && !expanded && get_targets(t)) {
 		struct item_list l;
 		list_items(obs_scene_from_source(t[0]), &l);
 		int cam_pos = n;
@@ -2721,6 +2809,7 @@ static obs_properties_t *settings_properties(void *data)
 	obs_property_t *count = obs_properties_add_list(props, "count", "Số người hiện", OBS_COMBO_TYPE_LIST,
 							OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(count, "Tự động theo số luồng RTMP / SRT đang phát", 0);
+	obs_property_list_add_int(count, "Luôn 1 người, 2 camera", 1);
 	obs_property_list_add_int(count, "Luôn 2 người", 2);
 	obs_property_list_add_int(count, "Luôn 3 người", 3);
 	obs_property_list_add_int(count, "Luôn 4 người", 4);
@@ -2809,7 +2898,7 @@ static void task_test_key(void *data)
 	}
 	if (data >= (void *)3) {
 		obs_data_t *d = obs_data_create();
-		obs_data_set_int(d, "count", (intptr_t)data - 1);
+		obs_data_set_int(d, "count", (intptr_t)data == 6 ? 1 : (intptr_t)data - 1);
 		obs_source_update(settings_source, d);
 		obs_data_release(d);
 		return;
@@ -2945,7 +3034,7 @@ MODULE_EXPORT const char *obs_module_name(void)
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-	return "Thu màn game đang xem thành nhiều màn 2, 3, 4 người kèm camera, có hiệu ứng kiểu vMix";
+	return "Thu màn game đang xem thành nhiều màn 1, 2, 3, 4 người kèm camera, có hiệu ứng kiểu vMix";
 }
 
 bool obs_module_load(void)
@@ -2969,7 +3058,7 @@ bool obs_module_load(void)
 	settings_data = obs_source_get_settings(settings_source);
 	hotkey = obs_hotkey_register_frontend(HOTKEY_NAME, "AOE: Bật / tắt nhiều màn", on_hotkey, NULL);
 #ifdef AOE_TEST
-	for (size_t i = 0; i < 6; i++)
+	for (size_t i = 0; i < 7; i++)
 		obs_hotkey_register_frontend("aoe_test", "aoe_test", on_test_key, (void *)i);
 #endif
 	obs_frontend_add_tools_menu_item("AOE Multiview", on_menu, NULL);
