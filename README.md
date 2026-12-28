@@ -22,3 +22,9 @@ Hướng dẫn đầy đủ: [HUONG-DAN.md](HUONG-DAN.md).
 - `src/Installer.cs`: bộ cài.
 - `src/make-installer.sh`: biên dịch và đóng gói. Cần có trước trong `_build`: zig 0.17.1 (giải nén vào `_build/zig`) và mã nguồn OBS 33.0.1 (giải nén vào `_build/obs-src`).
 - `src/ban-lua-cu`: bản Lua đầu tiên, không còn dùng.
+
+## Giấy phép
+
+Copyright (C) 2026 giacatkien.
+
+Phát hành theo GNU General Public License phiên bản 2, hoặc (tùy bạn chọn) phiên bản mới hơn, cùng giấy phép với OBS Studio. Phần mềm được cung cấp nguyên trạng, không kèm bảo hành. Toàn văn: [LICENSE](LICENSE).
