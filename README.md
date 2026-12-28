@@ -17,11 +17,22 @@ Bộ cài chưa có chữ ký số, nên Windows có thể hiện cảnh báo. B
 
 Hướng dẫn đầy đủ: [HUONG-DAN.md](HUONG-DAN.md).
 
+## Plugin thứ hai: Màn dọc 9:16
+
+Thêm một màn hình dọc ngay trong OBS, luôn đúng tỷ lệ 9:16, để ghi hình riêng hoặc đưa ra camera ảo. Hai plugin cài độc lập, dùng chung được với nhau.
+
+- Tạo nguồn mới hoặc lấy nguồn, scene từ màn chính sang, kéo thả để dàn cảnh.
+- Ghi ra file dọc 1080 x 1920 hoặc 720 x 1280, cùng lúc với màn chính.
+- Chọn các scene cần ẩn: khi màn chính phát scene đó, màn dọc giữ lại scene gần nhất trước đó.
+
+Tải [Man-Doc-Setup.exe](Man-Doc-Setup.exe), đóng OBS rồi chạy. Hướng dẫn: [man-doc/HUONG-DAN.md](man-doc/HUONG-DAN.md).
+
 ## Mã nguồn
 
 - `src/aoe-multiview.c`: plugin (C, libobs và obs-frontend-api).
 - `src/Installer.cs`: bộ cài.
 - `src/make-installer.sh`: biên dịch và đóng gói. Cần có trước trong `_build`: zig 0.17.1 (giải nén vào `_build/zig`) và mã nguồn OBS 33.0.1 (giải nén vào `_build/obs-src`).
+- `man-doc/src`: mã nguồn và bộ cài của Màn dọc 9:16, biên dịch bằng `make-installer.sh` trong thư mục đó.
 - `src/ban-lua-cu`: bản Lua đầu tiên, không còn dùng.
 
 ## Giấy phép
