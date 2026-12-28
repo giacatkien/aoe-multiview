@@ -4,7 +4,7 @@
  *  - Moi quyet dinh (doi che do, cat scene, them item...) chay tren luong giao dien (UI).
  *  - on_tick chay tren luong render, chi tinh va dat vi tri cac o theo `anim`; khi can lam
  *    gi them thi xep viec cho UI, khong bao gio cho UI, nen khong the khoa cheo.
- *  - `lock` bao ve `anim` va `settle`, la thu duy nhat hai luong dung chung.
+ *  - `lock` bao ve `anim`, `settle`, `plan` va `labels`, nhung thu hai luong dung chung.
  */
 #include <windows.h>
 #include <math.h>
@@ -14,6 +14,7 @@
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <util/dstr.h>
+#include <graphics/vec4.h>
 
 OBS_DECLARE_MODULE()
 
@@ -24,6 +25,9 @@ OBS_DECLARE_MODULE()
 #define NONE_VALUE "-"
 #define TAG "aoe_multiview_slot"
 #define SETTINGS_ID "aoe_multiview_settings"
+#define BACK_ID "aoe_multiview_back"   /* nen mo + tam lot duoi cac o */
+#define FRAME_ID "aoe_multiview_frame" /* vien, bang ten, nam tren cac o */
+#define DEFAULT_COLOR 0xFF4BB0E3       /* vang dong, thu tu ABGR cua OBS */
 #define DEFAULT_SCENE "AOE MULTIVIEW"
 #define ASPECT (16.0f / 9.0f)
 #define SETTLE_TIME 0.25f
@@ -45,6 +49,9 @@ struct config {
 	bool audio_focus;     /* chi phat tieng man chinh khi o nhieu man */
 	char layout[16], entry[16], easing[16], game_fit[16], cam_fit[16];
 	float margin, gap, duration, stagger;
+	bool frame, backdrop; /* ve khung; nen mo tu man chinh */
+	uint32_t color;       /* mau khung, ABGR */
+	char names[16];       /* top, bottom, none */
 	bool has_custom[MAXP + 1][NSLOT];
 	struct box custom[MAXP + 1][NSLOT]; /* [so nguoi][vi tri], theo ti le canvas */
 };
@@ -158,34 +165,36 @@ static void layout_boxes(int n, struct box *out)
 	float W, H;
 	canvas_size(&W, &H);
 	const float m = cfg.margin, g = cfg.gap, inner = W - 2 * m;
-	/* 2 nguoi: cot ben canh gom 1 man phu + 2 camera. 3-4 nguoi: camera nam hang duoi. */
-	const bool cams_in_column = n == 2;
-	const int rows = cams_in_column ? 3 : n - 1;
-
-	/* chieu cao man chinh sao cho man chinh + cot ben canh (deu 16:9) vua khit be ngang */
-	float main_h = (inner - g + ASPECT * (rows - 1) * g / rows) / (ASPECT * (1.0f + 1.0f / rows));
-	float limit = cams_in_column ? H - 2 * m : H - 2 * m - g - 0.12f * H;
-	if (main_h > limit)
-		main_h = limit;
-	const float main_w = main_h * ASPECT;
-	const float side_w = inner - g - main_w;
-	const float side_h = (main_h - (rows - 1) * g) / rows;
 	const bool left = is(cfg.layout, "left");
-	const float main_x = left ? m + side_w + g : m;
-	const float side_x = left ? m : m + main_w + g;
-	const float top = (cams_in_column || !any_camera()) ? (H - main_h) / 2 : m;
+	const int rows = n - 1;
 
-	out[0] = make_box(main_x, top, main_w, main_h);
-	for (int i = 1; i < n; i++)
-		out[i] = make_box(side_x, top + (i - 1) * (side_h + g), side_w, side_h);
-	if (cams_in_column) {
-		if (!any_camera())
-			out[1].y = (H - side_h) / 2;
-		for (int i = 0; i < n; i++)
-			out[n + i] = make_box(side_x, top + (i + 1) * (side_h + g), side_w, side_h);
+	if (n == 2) {
+		/* man chinh o goc tren, man phu ben canh, hai camera hang duoi cung va nho hon man phu */
+		const float main_w = 0.65f * (inner - g), main_h = main_w / ASPECT;
+		/* man phu nam lot trong ngan khung cua no, khong cham vien ngan */
+		const float bay_w = inner - g - main_w, pad = 0.0135f * W;
+		const float side_w = bay_w - 2 * pad, side_h = side_w / ASPECT;
+		const float top = any_camera() ? m : (H - main_h) / 2;
+		const float row_y = m + main_h + g, row_h = H - m - row_y;
+		const float cam_h = min(0.84f * side_h, row_h - 2 * g), cam_w = cam_h * ASPECT;
+		const float space = (inner - 2 * cam_w) / 3;
+		out[0] = make_box(left ? m + bay_w + g : m, top, main_w, main_h);
+		out[1] = make_box((left ? m : m + main_w + g) + pad, top + (main_h - side_h) / 2, side_w, side_h);
+		for (int i = 0; i < 2; i++)
+			out[2 + i] = make_box(m + space + i * (cam_w + space), row_y + (row_h - cam_h) / 2, cam_w, cam_h);
 	} else {
-		const float cam_w = (inner - (n - 1) * g) / n;
-		const float cam_y = m + main_h + g;
+		/* chieu cao man chinh sao cho man chinh + cot ben canh (deu 16:9) vua khit be ngang */
+		float main_h = (inner - g + ASPECT * (rows - 1) * g / rows) / (ASPECT * (1.0f + 1.0f / rows));
+		main_h = min(main_h, H - 2 * m - g - 0.12f * H);
+		const float main_w = main_h * ASPECT;
+		const float side_w = inner - g - main_w;
+		const float side_h = (main_h - (rows - 1) * g) / rows;
+		const float top = any_camera() ? m : (H - main_h) / 2;
+		const float cam_w = (inner - (n - 1) * g) / n, cam_y = m + main_h + g;
+
+		out[0] = make_box(left ? m + side_w + g : m, top, main_w, main_h);
+		for (int i = 1; i < n; i++)
+			out[i] = make_box(left ? m : m + main_w + g, top + (i - 1) * (side_h + g), side_w, side_h);
 		for (int i = 0; i < n; i++)
 			out[n + i] = make_box(m + i * (cam_w + g), cam_y, cam_w, H - m - cam_y);
 	}
@@ -365,6 +374,7 @@ struct item_list {
 	int slot[MAX_ITEMS];               /* -1 neu khong phai o cua plugin */
 	int count;
 	obs_sceneitem_t *map[NSLOT];
+	obs_sceneitem_t *back, *front; /* nen va khung cua plugin */
 };
 
 static bool collect_item(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
@@ -407,6 +417,13 @@ static void list_items(obs_scene_t *scene, struct item_list *l)
 {
 	memset(l, 0, sizeof(*l));
 	obs_scene_enum_items(scene, collect_item, l);
+	for (int i = 0; i < l->count; i++) {
+		const char *id = obs_source_get_unversioned_id(obs_sceneitem_get_source(l->items[i]));
+		if (id && is(id, BACK_ID))
+			l->back = l->items[i];
+		else if (id && is(id, FRAME_ID))
+			l->front = l->items[i];
+	}
 	for (int pass = 0; pass < 2; pass++) {
 		for (int s = 0; s < NSLOT; s++) {
 			const char *want = slot_name(s);
@@ -420,6 +437,22 @@ static void list_items(obs_scene_t *scene, struct item_list *l)
 			}
 		}
 	}
+}
+
+/* Khoa lai de keo tha cac o trong Preview khong vuong phai khung */
+static void sync_frame_item(obs_scene_t *scene, obs_sceneitem_t *item, const char *id, const char *name, bool want)
+{
+	if (!item && want) {
+		obs_source_t *src = obs_source_create(id, name, NULL, NULL);
+		item = src ? obs_scene_add(scene, src) : NULL;
+		obs_source_release(src);
+		if (item && is(id, BACK_ID))
+			obs_sceneitem_set_order_position(item, 0);
+		if (item)
+			obs_sceneitem_set_locked(item, true);
+	}
+	if (item && obs_sceneitem_visible(item) != want)
+		obs_sceneitem_set_visible(item, want);
 }
 
 /* Them source con thieu, cat source cu do chinh plugin them ma nay khong con dung. Chi go han
@@ -450,30 +483,75 @@ static void sync_items(obs_scene_t *scene)
 		}
 		obs_source_release(src);
 	}
+	sync_frame_item(scene, l.back, BACK_ID, "AOE Nền", cfg.backdrop);
+	sync_frame_item(scene, l.front, FRAME_ID, "AOE Khung", cfg.frame);
 }
 
 struct stack_job {
 	int lead;
 	bool lead_over_cams;
 };
+static struct stack_job stacked; /* thu tu lop dang dung, chi luong UI */
+
+/* Thu tu cac o tu duoi len tren. Phai co du moi slot: o khong hien cung can cho de xep. */
+static void stack_rank(const struct stack_job *job, int rank[NSLOT])
+{
+	bool used[MAXP] = {0};
+	int n = 0;
+	used[job->lead] = true;
+	for (int p = 0; p < MAXP; p++) {
+		bool shown = false;
+		for (int i = 0; i < order_count; i++)
+			shown = shown || order[i] == p;
+		if (!shown && !used[p]) {
+			used[p] = true;
+			rank[n++] = p;
+		}
+	}
+	for (int p = order_count - 1; p >= 0; p--)
+		if (!used[order[p]])
+			rank[n++] = order[p];
+	for (int pass = 0; pass < 2; pass++) {
+		if (pass == job->lead_over_cams) {
+			rank[n++] = job->lead;
+		} else {
+			for (int s = MAXP; s < NSLOT; s++)
+				rank[n++] = s;
+		}
+	}
+}
+
+/* Nen luon duoi moi o, khung luon tren moi o. Hinh nguoi dung tu them thi khong dong vao. */
+static void restack_frame(obs_scene_t *scene)
+{
+	struct item_list l;
+	int low = -1, high = -1, back = -1, front = -1;
+	list_items(scene, &l);
+	for (int i = 0; i < l.count; i++) {
+		if (l.slot[i] >= 0) {
+			low = low < 0 ? i : low;
+			high = i;
+		}
+		if (l.items[i] == l.back)
+			back = i;
+		if (l.items[i] == l.front)
+			front = i;
+	}
+	if (front >= 0 && front < high)
+		obs_sceneitem_set_order_position(l.front, high);
+	if (low >= 0 && back > low)
+		obs_sceneitem_set_order_position(l.back, low);
+}
 
 /* Xep lop cac o cua plugin, giu nguyen vi tri lop cua khung/logo/nen nguoi dung tu them */
 static void restack(void *param, obs_scene_t *scene)
 {
 	const struct stack_job *job = param;
 	struct item_list l;
-	int rank[NSLOT], n = 0;
+	const int n = NSLOT;
+	int rank[NSLOT];
 	list_items(scene, &l);
-
-	for (int p = order_count - 1; p >= 0; p--)
-		if (order[p] != job->lead)
-			rank[n++] = order[p];
-	if (!job->lead_over_cams)
-		rank[n++] = job->lead;
-	for (int s = MAXP; s < NSLOT; s++)
-		rank[n++] = s;
-	if (job->lead_over_cams)
-		rank[n++] = job->lead;
+	stack_rank(job, rank);
 
 	int q = 0;
 	bool changed = false;
@@ -485,12 +563,13 @@ static void restack(void *param, obs_scene_t *scene)
 		while (q < n && !l.map[rank[q]])
 			q++;
 		if (q >= n)
-			return;
+			break;
 		want[i] = l.map[rank[q++]];
 		changed = changed || want[i] != l.items[i];
 	}
 	for (int i = 0; changed && i < l.count; i++)
 		obs_sceneitem_set_order_position(want[i], i);
+	restack_frame(scene);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -977,6 +1056,8 @@ static void home_boxes(bool shown[NSLOT], struct box home[NSLOT])
 	}
 }
 
+static void update_view(void);
+
 static const char *fit_of(int slot)
 {
 	if (slot >= MAXP)
@@ -994,6 +1075,7 @@ static void snap_home(void)
 	if (!order_count || !get_targets(t))
 		return;
 	struct stack_job job = {order[0], false};
+	stacked = job;
 	for (int k = 0; k < 2; k++) {
 		if (!t[k])
 			continue;
@@ -1009,6 +1091,616 @@ static void snap_home(void)
 		}
 	}
 	release_targets(t);
+	update_view();
+}
+
+/* ------------------------------------------------------------------------ */
+/* Khung, bang ten va nen                                                    */
+
+/* `plan` do luong UI soan, luong render doc duoi `lock`. Moi khung hinh on_tick tinh ra `view`,
+ * chi luong render dung, nen luc ve khong can khoa. */
+#define MAX_BAYS 2
+#define MAX_BLANKS 5
+static struct view_plan {
+	bool cell[NSLOT];               /* o nay co mat trong bo cuc */
+	struct box home[NSLOT];         /* dung khi o khong co nguon, vi du chua gan camera */
+	obs_sceneitem_t *item[NSLOT];   /* giu tham chieu */
+	int rank[NSLOT];                /* duoi len tren */
+	int main;                       /* nguoi o man chinh */
+	struct box bay[MAX_BAYS];       /* ngan khung bao quanh cho con trong */
+	struct box blank[MAX_BLANKS];   /* cho trong trong ngan, de ve hoa tiet */
+	int bays, blanks;
+	bool hold;                      /* dang an ten: sap vao, hoac man chinh dang phong to */
+	bool names, names_low;
+	struct vec4 color;
+	obs_weak_source_t *picture;     /* hinh man chinh, de lam nen mo */
+} plan;
+
+static struct {
+	bool cell[NSLOT], solid[NSLOT]; /* solid: co nguon that nen che duoc o ben duoi */
+	struct box box[NSLOT];
+	int rank[NSLOT], main;
+	bool names, names_low;
+	struct box bay[MAX_BAYS], blank[MAX_BLANKS];
+	int bays, blanks;
+	struct vec4 color;
+	float alpha; /* ten hien dan */
+	float still; /* thu dung yen mot cho (ngan khung, o khong co nguon): doi man chinh thu gon xong */
+	obs_weak_source_t *picture;
+} view;
+
+/* Ten nguoi choi da ve san thanh anh xam */
+#define NLABEL MAXP
+static struct label {
+	uint8_t *bits; /* duoi `lock` */
+	int w, h;
+	uint32_t version;
+	char text[NAME_LEN]; /* luong UI */
+	int px;
+} labels[NLABEL];
+
+/* Chi dung trong ngu canh do hoa */
+#define BLUR_STEPS 8
+static struct {
+	int users;
+	gs_effect_t *text;
+	gs_texture_t *tex[NLABEL];
+	int w[NLABEL], h[NLABEL];
+	uint32_t version[NLABEL];
+	gs_texrender_t *blur[BLUR_STEPS];
+	bool failed;
+} gpu;
+
+static const char *const text_effect =
+	"uniform float4x4 ViewProj;\n"
+	"uniform texture2d image;\n"
+	"uniform float4 tint;\n"
+	"sampler_state smooth { Filter = Linear; AddressU = Clamp; AddressV = Clamp; };\n"
+	"struct VertData { float4 pos : POSITION; float2 uv : TEXCOORD0; };\n"
+	"VertData VSText(VertData v_in) { VertData o; o.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);"
+	" o.uv = v_in.uv; return o; }\n"
+	"float4 PSText(VertData v_in) : TARGET { return float4(tint.rgb, tint.a * image.Sample(smooth, v_in.uv).x); }\n"
+	"technique Draw { pass { vertex_shader = VSText(v_in); pixel_shader = PSText(v_in); } }\n";
+
+static void set_label(int i, const char *text, int px)
+{
+	struct label *l = &labels[i];
+	wchar_t wide[NAME_LEN];
+	if (l->px == px && is(l->text, text))
+		return;
+	copy_name(l->text, text);
+	l->px = px;
+
+	uint8_t *bits = NULL;
+	int w = 0, h = 0;
+	const int len = MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, NAME_LEN) - 1;
+	HDC dc = len > 0 ? CreateCompatibleDC(NULL) : NULL;
+	if (dc) {
+		HFONT font = CreateFontW(-px, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS,
+					 CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+		HGDIOBJ old_font = SelectObject(dc, font);
+		SIZE size = {0};
+		GetTextExtentPoint32W(dc, wide, len, &size);
+		w = min(size.cx + 2, 4096);
+		h = size.cy;
+		BITMAPINFO bi = {.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0}};
+		uint32_t *pixels = NULL;
+		HBITMAP bmp = w > 0 && h > 0 ? CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&pixels, NULL, 0) : NULL;
+		if (bmp && pixels) {
+			HGDIOBJ old_bmp = SelectObject(dc, bmp);
+			SetTextColor(dc, RGB(255, 255, 255));
+			SetBkMode(dc, TRANSPARENT);
+			TextOutW(dc, 1, 0, wide, len);
+			GdiFlush();
+			bits = bmalloc((size_t)w * h);
+			for (int k = 0; k < w * h; k++)
+				bits[k] = (uint8_t)(pixels[k] >> 8);
+			SelectObject(dc, old_bmp);
+		}
+		if (bmp)
+			DeleteObject(bmp);
+		SelectObject(dc, old_font);
+		DeleteObject(font);
+		DeleteDC(dc);
+	}
+
+	EnterCriticalSection(&lock);
+	uint8_t *old = l->bits;
+	l->bits = bits;
+	l->w = w;
+	l->h = h;
+	l->version++;
+	LeaveCriticalSection(&lock);
+	bfree(old);
+}
+
+static void free_labels(void)
+{
+	for (int i = 0; i < NLABEL; i++)
+		bfree(labels[i].bits);
+	memset(labels, 0, sizeof(labels));
+}
+
+/* 2 nguoi thi hinh 16:9 khong lap kin man duoc: gom cho con lai vao hai ngan co khung, mot ngan
+ * quanh man phu, mot ngan quanh hang camera. 3-4 nguoi cac o da kin man nen khong can. */
+static void find_bays(struct view_plan *v)
+{
+	struct box b[NSLOT];
+	float W, H;
+	if (order_count != 2 || is(cfg.layout, "custom"))
+		return;
+	canvas_size(&W, &H);
+	layout_boxes(2, b);
+	const struct box *main = &b[0], *side = &b[1];
+	const float pad = (main->h - side->h) / 2;
+	const float bay_x = side->x > main->x ? main->x + main->w + cfg.gap : cfg.margin;
+	v->bay[v->bays++] = make_box(bay_x, main->y, W - 2 * cfg.margin - cfg.gap - main->w, main->h);
+	v->blank[v->blanks++] = make_box(side->x, main->y, side->w, pad);
+	v->blank[v->blanks++] = make_box(side->x, side->y + side->h, side->w, pad);
+	if (!any_camera())
+		return;
+	const float y = main->y + main->h + cfg.gap, h = H - cfg.margin - y, right = W - cfg.margin;
+	v->bay[v->bays++] = make_box(cfg.margin, y, right - cfg.margin, h);
+	v->blank[v->blanks++] = make_box(cfg.margin, y, b[2].x - cfg.margin, h);
+	v->blank[v->blanks++] = make_box(b[2].x + b[2].w, y, b[3].x - b[2].x - b[2].w, h);
+	v->blank[v->blanks++] = make_box(b[3].x + b[3].w, y, right - b[3].x - b[3].w, h);
+}
+
+static void swap_plan(const struct view_plan *next)
+{
+	EnterCriticalSection(&lock);
+	const struct view_plan old = plan;
+	plan = *next;
+	LeaveCriticalSection(&lock);
+	for (int s = 0; s < NSLOT; s++)
+		obs_sceneitem_release(old.item[s]);
+	obs_weak_source_release(old.picture);
+}
+
+static void drop_view(void)
+{
+	const struct view_plan none = {0};
+	swap_plan(&none);
+}
+
+/* Giau ten truoc khi cat vao, va suot luc man chinh dang chiem ca man hinh */
+static void hold_names(bool hold)
+{
+	EnterCriticalSection(&lock);
+	plan.hold = hold;
+	LeaveCriticalSection(&lock);
+}
+
+/* Soan lai `plan` theo nguoi choi, bo cuc va cai dat hien tai */
+static void update_view(void)
+{
+	struct view_plan next = {0};
+	bool shown[NSLOT];
+	obs_source_t *t[2];
+	float W, H;
+	home_boxes(shown, next.home);
+	if (order_count < 2 || !get_targets(t))
+		return;
+	canvas_size(&W, &H);
+
+	struct item_list l;
+	list_items(obs_scene_from_source(t[1] ? t[1] : t[0]), &l);
+	for (int s = 0; s < NSLOT; s++) {
+		next.cell[s] = shown[s] && (s < MAXP || any_camera());
+		if (next.cell[s] && l.map[s]) {
+			obs_sceneitem_addref(l.map[s]);
+			next.item[s] = l.map[s];
+		}
+	}
+	release_targets(t);
+
+	stack_rank(&stacked, next.rank);
+	next.main = order[0];
+	find_bays(&next);
+	next.names = !is(cfg.names, "none");
+	next.names_low = is(cfg.names, "bottom");
+	vec4_from_rgba(&next.color, cfg.color);
+	if (*players[order[0]].media) {
+		obs_source_t *src = obs_get_source_by_name(players[order[0]].media);
+		if (src && !obs_group_or_scene_from_source(src))
+			next.picture = obs_source_get_weak_source(src);
+		obs_source_release(src);
+	}
+	for (int i = 0; i < order_count; i++)
+		set_label(order[i], players[order[i]].game, (int)(H * 0.022f));
+
+	EnterCriticalSection(&lock);
+	next.hold = plan.hold;
+	LeaveCriticalSection(&lock);
+	swap_plan(&next);
+}
+
+static bool overlap(const struct box *a, const struct box *b)
+{
+	return a->x < b->x + b->w && b->x < a->x + a->w && a->y < b->y + b->h && b->y < a->y + a->h;
+}
+
+static float fade(float alpha, bool show, float dt)
+{
+	alpha += show ? dt / 0.3f : -dt / 0.12f;
+	return alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
+}
+
+/* Luong render, dang giu `lock`. Tra ve cac item da bi nguoi dung xoa de nha tham chieu. */
+static int tick_view(float dt, obs_sceneitem_t *dead[NSLOT])
+{
+	int count = 0;
+	const bool leaving = anim.active && anim.phase == PHASE_EXIT;
+	for (int s = 0; s < NSLOT; s++) {
+		obs_sceneitem_t *item = plan.item[s];
+		if (item && !obs_sceneitem_get_scene(item)) {
+			dead[count++] = item;
+			plan.item[s] = item = NULL;
+			plan.cell[s] = false;
+		}
+		view.cell[s] = plan.cell[s];
+		view.solid[s] = item != NULL;
+		if (anim.active && anim.t[s].used)
+			view.box[s] = anim.t[s].cur;
+		else if (item)
+			view.box[s] = item_box(item);
+		else
+			view.box[s] = plan.home[s];
+		if (item && !obs_sceneitem_visible(item))
+			view.cell[s] = false;
+	}
+	memcpy(view.rank, plan.rank, sizeof(view.rank));
+	memcpy(view.bay, plan.bay, sizeof(view.bay));
+	memcpy(view.blank, plan.blank, sizeof(view.blank));
+	view.bays = plan.bays;
+	view.blanks = plan.blanks;
+	view.main = plan.main;
+	view.names = plan.names;
+	view.names_low = plan.names_low;
+	view.color = plan.color;
+
+	const bool show = !plan.hold && !leaving && (!anim.active || anim.time > anim.duration * 0.5f);
+	const struct box *main = &view.box[view.main];
+	bool clear = true;
+	for (int i = 0; i < view.bays; i++)
+		if (anim.active && overlap(main, &view.bay[i]))
+			clear = false;
+	for (int s = 0; s < NSLOT; s++)
+		if (anim.active && view.cell[s] && !view.solid[s] && overlap(main, &view.box[s]))
+			clear = false;
+	if (plan.hold && !anim.active)
+		view.alpha = view.still = 0;
+	view.alpha = fade(view.alpha, show, dt);
+	view.still = fade(view.still, show && clear, dt);
+
+	if (view.picture != plan.picture) {
+		obs_weak_source_release(view.picture);
+		view.picture = plan.picture;
+		obs_weak_source_addref(view.picture);
+	}
+	return count;
+}
+
+static void fill(float x, float y, float w, float h, const struct vec4 *color, float alpha)
+{
+	if (w <= 0 || h <= 0 || alpha <= 0)
+		return;
+	gs_effect_t *solid = obs_get_base_effect(OBS_EFFECT_SOLID);
+	struct vec4 c = *color;
+	c.w = alpha;
+	gs_effect_set_vec4(gs_effect_get_param_by_name(solid, "color"), &c);
+	gs_matrix_push();
+	gs_matrix_translate3f(x, y, 0);
+	gs_matrix_scale3f(w, h, 1);
+	while (gs_effect_loop(solid, "Solid"))
+		gs_draw_sprite(NULL, 0, 1, 1);
+	gs_matrix_pop();
+}
+
+/* To mau phan khong bi cac o nam tren (tu vi tri `above` trong rank) che mat */
+static void fill_uncovered(struct box r, int above, float grow, const struct vec4 *color, float alpha)
+{
+	for (; above < NSLOT; above++) {
+		const int s = view.rank[above];
+		if (!view.cell[s] || !view.solid[s])
+			continue;
+		const struct box *c = &view.box[s];
+		const float l = c->x - grow, t = c->y - grow, rr = c->x + c->w + grow, b = c->y + c->h + grow;
+		if (l >= r.x + r.w || rr <= r.x || t >= r.y + r.h || b <= r.y)
+			continue;
+		const float top = max(t, r.y), bottom = min(b, r.y + r.h);
+		if (top > r.y)
+			fill_uncovered(make_box(r.x, r.y, r.w, top - r.y), above + 1, grow, color, alpha);
+		if (bottom < r.y + r.h)
+			fill_uncovered(make_box(r.x, bottom, r.w, r.y + r.h - bottom), above + 1, grow, color, alpha);
+		if (l > r.x)
+			fill_uncovered(make_box(r.x, top, l - r.x, bottom - top), above + 1, grow, color, alpha);
+		if (rr < r.x + r.w)
+			fill_uncovered(make_box(rr, top, r.x + r.w - rr, bottom - top), above + 1, grow, color, alpha);
+		return;
+	}
+	fill(r.x, r.y, r.w, r.h, color, alpha);
+}
+
+/* Vien rong `a` den `b` tinh tu mep o ra ngoai */
+static void ring(const struct box *r, float a, float b, int above, float grow, const struct vec4 *color, float alpha)
+{
+	const float t = b - a;
+	fill_uncovered(make_box(r->x - b, r->y - b, r->w + 2 * b, t), above, grow, color, alpha);
+	fill_uncovered(make_box(r->x - b, r->y + r->h + a, r->w + 2 * b, t), above, grow, color, alpha);
+	fill_uncovered(make_box(r->x - b, r->y - a, t, r->h + 2 * a), above, grow, color, alpha);
+	fill_uncovered(make_box(r->x + r->w + a, r->y - a, t, r->h + 2 * a), above, grow, color, alpha);
+}
+
+static void draw_border(const struct box *r, int above, float u, float alpha)
+{
+	const float line = 2 * u, thick = 5 * u, grow = thick;
+	const float arm = min(0.16f * min(r->w, r->h), 44 * u);
+	const struct vec4 dark = {.x = 0.02f, .y = 0.03f, .z = 0.05f, .w = 1};
+	struct vec4 dim;
+	vec4_mulf(&dim, &view.color, 0.72f);
+	ring(r, 0, line, above, grow, &dim, alpha);
+	ring(r, line, line + u, above, grow, &dark, alpha * 0.8f);
+	/* bon goc day va sang hon */
+	for (int k = 0; k < 4; k++) {
+		const bool right = k & 1, low = k & 2;
+		const float x = right ? r->x + r->w : r->x - thick, y = low ? r->y + r->h : r->y - thick;
+		fill_uncovered(make_box(right ? x - arm : x, y, arm + thick, thick), above, grow, &view.color, alpha);
+		fill_uncovered(make_box(x, low ? y - arm : y + thick, thick, arm), above, grow, &view.color, alpha);
+	}
+}
+
+/* Chu canh trai, giua theo chieu doc, tu thu nho cho vua khung */
+static void draw_label(int i, const struct box *r, float scale, const struct vec4 *color, float alpha)
+{
+	if (!gpu.tex[i] || !gpu.text || alpha <= 0 || r->w <= 0)
+		return;
+	scale = min(scale, min(r->w / gpu.w[i], r->h / gpu.h[i]));
+	struct vec4 c = *color;
+	c.w = alpha;
+	gs_effect_set_vec4(gs_effect_get_param_by_name(gpu.text, "tint"), &c);
+	gs_effect_set_texture(gs_effect_get_param_by_name(gpu.text, "image"), gpu.tex[i]);
+	gs_matrix_push();
+	gs_matrix_translate3f(floorf(r->x), floorf(r->y + (r->h - gpu.h[i] * scale) / 2), 0);
+	gs_matrix_scale3f(scale, scale, 1);
+	while (gs_effect_loop(gpu.text, "Draw"))
+		gs_draw_sprite(gpu.tex[i], 0, gpu.w[i], gpu.h[i]);
+	gs_matrix_pop();
+}
+
+static const struct vec4 night = {.x = 0.035f, .y = 0.05f, .z = 0.085f, .w = 1};
+static const struct vec4 white = {.x = 0.96f, .y = 0.96f, .z = 0.94f, .w = 1};
+
+static void draw_tag(int slot, float u, float alpha)
+{
+	const struct box *b = &view.box[slot];
+	const int i = slot % MAXP;
+	if (!gpu.tex[i] || b->w < 80 * u)
+		return;
+	const float scale = slot == view.main ? 1.0f : 0.86f;
+	const float h = gpu.h[i] * scale + 4 * u, pad = 10 * u, bar = 4 * u;
+	const float w = min(gpu.w[i] * scale + 2 * pad + bar, b->w);
+	const bool low = slot >= MAXP || view.names_low;
+	const float y = low ? b->y + b->h - h : b->y;
+	fill(b->x, y, w, h, &night, 0.8f * alpha);
+	fill(b->x, y, bar, h, &view.color, alpha);
+	const struct box in = make_box(b->x + bar + pad, y, w - bar - 2 * pad, h);
+	draw_label(i, &in, scale, &white, alpha);
+}
+
+/* Ngan khung nam duoi cac o: chi to phan khong bi o nao che */
+static void draw_bay(const struct box *r, float u, float alpha)
+{
+	fill_uncovered(*r, 0, 0, &night, 0.5f * alpha);
+	draw_border(r, 0, u, alpha);
+}
+
+/* Hoa tiet nho giua cho trong: hinh thoi va hai net manh */
+static void draw_ornament(const struct box *r, float u, float alpha)
+{
+	const float x = r->x + r->w / 2, y = r->y + r->h / 2, d = 11 * u;
+	const float len = min(r->w * 0.3f, 150 * u);
+	fill(x - 1.4f * d - len, y - u, len, 2 * u, &view.color, 0.45f * alpha);
+	fill(x + 1.4f * d, y - u, len, 2 * u, &view.color, 0.45f * alpha);
+	gs_matrix_push();
+	gs_matrix_translate3f(x, y, 0);
+	gs_matrix_rotaa4f(0, 0, 1, (float)M_PI / 4);
+	fill(-d / 2, -d / 2, d, d, &view.color, 0.85f * alpha);
+	gs_matrix_pop();
+}
+
+static void prepare_gpu(void)
+{
+	if (!gpu.text && !gpu.failed) {
+		char *error = NULL;
+		gpu.text = gs_effect_create(text_effect, "aoe-multiview-text", &error);
+		gpu.failed = !gpu.text;
+		if (gpu.failed)
+			warn("Không vẽ được chữ: %s", error ? error : "?");
+		bfree(error);
+	}
+	EnterCriticalSection(&lock);
+	for (int i = 0; i < NLABEL; i++) {
+		if (gpu.version[i] == labels[i].version)
+			continue;
+		const uint8_t *data = labels[i].bits;
+		gs_texture_destroy(gpu.tex[i]);
+		gpu.tex[i] = data ? gs_texture_create(labels[i].w, labels[i].h, GS_R8, 1, &data, 0) : NULL;
+		gpu.w[i] = labels[i].w;
+		gpu.h[i] = labels[i].h;
+		gpu.version[i] = labels[i].version;
+	}
+	LeaveCriticalSection(&lock);
+}
+
+static void begin_draw(void)
+{
+	gs_blend_state_push();
+	gs_enable_blending(true);
+	gs_blend_function_separate(GS_BLEND_SRCALPHA, GS_BLEND_INVSRCALPHA, GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+}
+
+static void frame_render(void *data, gs_effect_t *effect)
+{
+	UNUSED_PARAMETER(data);
+	UNUSED_PARAMETER(effect);
+	float W, H;
+	canvas_size(&W, &H);
+	const float u = H / 1080.0f;
+	prepare_gpu();
+	begin_draw();
+	for (int i = 0; i < view.bays; i++)
+		draw_bay(&view.bay[i], u, view.still);
+	for (int i = 0; i < view.blanks; i++)
+		draw_ornament(&view.blank[i], u, view.still);
+	for (int i = 0; i < NSLOT; i++) {
+		const int s = view.rank[i];
+		if (view.cell[s] && view.box[s].w > 4 && view.box[s].h > 4)
+			draw_border(&view.box[s], i + 1, u, view.solid[s] ? 1.0f : view.still);
+	}
+	for (int s = 0; s < NSLOT && view.names; s++)
+		if (view.cell[s])
+			draw_tag(s, u, view.solid[s] ? view.alpha : view.still);
+	gs_blend_state_pop();
+}
+
+/* Thu nho dan roi phong to dan hinh man chinh: ra nen mo ma gan nhu khong ton GPU */
+static gs_texture_t *blurred_picture(void)
+{
+	static const int width[BLUR_STEPS] = {960, 480, 240, 120, 60, 30, 60, 120};
+	static bool nested;
+	obs_source_t *src = nested ? NULL : obs_weak_source_get_source(view.picture);
+	const uint32_t cx = obs_source_get_width(src), cy = obs_source_get_height(src);
+	gs_texture_t *tex = NULL;
+	gs_effect_t *plain = obs_get_base_effect(OBS_EFFECT_DEFAULT);
+	if (!src || !cx || !cy) {
+		obs_source_release(src);
+		return NULL;
+	}
+	nested = true;
+	for (int i = 0; i < BLUR_STEPS; i++) {
+		const int w = width[i], h = w * 9 / 16;
+		struct vec4 clear = {0};
+		if (!gpu.blur[i])
+			gpu.blur[i] = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+		gs_texrender_reset(gpu.blur[i]);
+		gs_blend_state_push();
+		gs_enable_blending(false);
+		if (gs_texrender_begin(gpu.blur[i], w, h)) {
+			gs_clear(GS_CLEAR_COLOR, &clear, 0, 0);
+			if (i == 0) {
+				gs_ortho(0, (float)cx, 0, (float)cy, -100, 100);
+				obs_source_video_render(src);
+			} else if (tex) {
+				gs_ortho(0, (float)w, 0, (float)h, -100, 100);
+				gs_effect_set_texture(gs_effect_get_param_by_name(plain, "image"), tex);
+				while (gs_effect_loop(plain, "Draw"))
+					gs_draw_sprite(tex, 0, w, h);
+			}
+			gs_texrender_end(gpu.blur[i]);
+			tex = gs_texrender_get_texture(gpu.blur[i]);
+		}
+		gs_blend_state_pop();
+	}
+	nested = false;
+	obs_source_release(src);
+	return tex;
+}
+
+static void back_render(void *data, gs_effect_t *effect)
+{
+	UNUSED_PARAMETER(data);
+	UNUSED_PARAMETER(effect);
+	float W, H;
+	canvas_size(&W, &H);
+	gs_texture_t *tex = blurred_picture();
+	begin_draw();
+	fill(0, 0, W, H, &night, 1);
+	if (tex) {
+		gs_effect_t *plain = obs_get_base_effect(OBS_EFFECT_DEFAULT);
+		gs_effect_set_texture(gs_effect_get_param_by_name(plain, "image"), tex);
+		while (gs_effect_loop(plain, "Draw"))
+			gs_draw_sprite(tex, 0, (uint32_t)W, (uint32_t)H);
+		fill(0, 0, W, H, &night, 0.55f);
+	}
+	for (int s = 0; s < NSLOT; s++) /* o chua co hinh van ra mot o, khong phai lo thung */
+		if (view.cell[s])
+			fill(view.box[s].x, view.box[s].y, view.box[s].w, view.box[s].h, &night,
+			     view.solid[s] ? 0.9f : 0.9f * view.still);
+	gs_blend_state_pop();
+}
+
+static const char *back_name(void *unused)
+{
+	UNUSED_PARAMETER(unused);
+	return "AOE Multiview: nền";
+}
+
+static const char *frame_name(void *unused)
+{
+	UNUSED_PARAMETER(unused);
+	return "AOE Multiview: khung";
+}
+
+static void *frame_create(obs_data_t *s, obs_source_t *source)
+{
+	UNUSED_PARAMETER(s);
+	obs_enter_graphics();
+	gpu.users++;
+	obs_leave_graphics();
+	return source;
+}
+
+static void frame_destroy(void *data)
+{
+	UNUSED_PARAMETER(data);
+	obs_enter_graphics();
+	if (--gpu.users == 0) {
+		gs_effect_destroy(gpu.text);
+		for (int i = 0; i < NLABEL; i++)
+			gs_texture_destroy(gpu.tex[i]);
+		for (int i = 0; i < BLUR_STEPS; i++)
+			gs_texrender_destroy(gpu.blur[i]);
+		memset(&gpu, 0, sizeof(gpu));
+	}
+	obs_leave_graphics();
+}
+
+static uint32_t frame_width(void *data)
+{
+	UNUSED_PARAMETER(data);
+	float W, H;
+	canvas_size(&W, &H);
+	return (uint32_t)W;
+}
+
+static uint32_t frame_height(void *data)
+{
+	UNUSED_PARAMETER(data);
+	float W, H;
+	canvas_size(&W, &H);
+	return (uint32_t)H;
+}
+
+static void register_frame_sources(void)
+{
+	static struct obs_source_info si = {
+		.type = OBS_SOURCE_TYPE_INPUT,
+		.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_DO_NOT_DUPLICATE |
+				OBS_SOURCE_CAP_DISABLED,
+		.create = frame_create,
+		.destroy = frame_destroy,
+		.get_width = frame_width,
+		.get_height = frame_height,
+	};
+	si.id = BACK_ID;
+	si.get_name = back_name;
+	si.video_render = back_render;
+	obs_register_source(&si);
+	si.id = FRAME_ID;
+	si.get_name = frame_name;
+	si.video_render = frame_render;
+	obs_register_source(&si);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1113,13 +1805,16 @@ static void start_anim(enum phase phase, const bool has_from[NSLOT], const struc
 	clear_anim();
 	EnterCriticalSection(&lock);
 	anim = next;
+	plan.hold = false;
 	LeaveCriticalSection(&lock);
+	update_view();
 }
 
 static void restack_targets(int lead, bool over_cams)
 {
 	obs_source_t *t[2];
 	struct stack_job job = {lead, over_cams};
+	stacked = job;
 	if (!get_targets(t))
 		return;
 	for (int k = 0; k < 2; k++)
@@ -1442,6 +2137,7 @@ static void enter(const char *from_scene)
 	release_targets(t);
 
 	focus_audio(order[0]);
+	hold_names(true);
 	if (cut_to(cfg.scene, seen >= 0, false)) {
 		copy_name(prev_scene, from_scene);
 		inside = true;
@@ -1540,6 +2236,8 @@ static void task_anim_done(void *param)
 		finish_leaving(goal, seamless);
 	else
 		expanded = true;
+	if (phase == PHASE_EXIT)
+		hold_names(true);
 	busy = false;
 }
 
@@ -1555,6 +2253,7 @@ static void adopt_scene(void)
 		if (src && obs_scene_from_source(src))
 			sync_items(obs_scene_from_source(src));
 		obs_source_release(src);
+		hold_names(false);
 		snap_home();
 		focus_audio(order[0]);
 	}
@@ -1568,7 +2267,9 @@ static void handle_request(enum request req)
 	const bool running = anim_running(&phase);
 
 	if (req == REQ_LAYOUT) {
-		if (!running && !expanded)
+		if (!running && !expanded && is(now, cfg.scene))
+			adopt_scene(); /* so nguoi, bo cuc vua doi ngay luc dang len song */
+		else if (!running && !expanded)
 			snap_home();
 	} else if (*now && !is(now, cfg.scene)) {
 		enter(now);
@@ -1658,8 +2359,12 @@ static void on_tick(void *param, float seconds)
 		anim.done = finished = done;
 		id = anim.serial;
 	}
+	obs_sceneitem_t *dead[NSLOT];
+	const int dead_count = tick_view(dt, dead);
 	LeaveCriticalSection(&lock);
 
+	for (int i = 0; i < dead_count; i++)
+		obs_sceneitem_release(dead[i]);
 	if (settle_due)
 		obs_queue_task(OBS_TASK_UI, task_settle, NULL, false);
 	if (finished)
@@ -1702,6 +2407,10 @@ static void read_config(obs_data_t *s)
 	if (cfg.count < 2 || cfg.count > MAXP)
 		cfg.count = 0;
 	cfg.audio_focus = obs_data_get_bool(s, "audio_focus");
+	cfg.frame = obs_data_get_bool(s, "frame");
+	cfg.backdrop = obs_data_get_bool(s, "backdrop");
+	cfg.color = (uint32_t)obs_data_get_int(s, "frame_color") | 0xFF000000;
+	snprintf(cfg.names, sizeof(cfg.names), "%s", obs_data_get_string(s, "names"));
 	snprintf(cfg.layout, sizeof(cfg.layout), "%s", obs_data_get_string(s, "layout"));
 	snprintf(cfg.entry, sizeof(cfg.entry), "%s", obs_data_get_string(s, "entry"));
 	snprintf(cfg.easing, sizeof(cfg.easing), "%s", obs_data_get_string(s, "easing"));
@@ -1717,6 +2426,16 @@ static void read_config(obs_data_t *s)
 		snprintf(key, sizeof(key), "custom_layout%d", n);
 		parse_custom(obs_data_get_string(s, key), n);
 	}
+}
+
+/* Doi cai dat ngay luc dang o nhieu man thi thay lien, khong phai ra vao lai */
+static void apply_config(void)
+{
+	static struct config applied;
+	const bool changed = memcmp(&applied, &cfg, sizeof(cfg)) != 0;
+	applied = cfg;
+	if (ready && changed && on_air())
+		request(REQ_LAYOUT);
 }
 
 static const char *settings_name(void *unused)
@@ -1740,6 +2459,7 @@ static void settings_update(void *data, obs_data_t *s)
 {
 	UNUSED_PARAMETER(data);
 	read_config(s);
+	apply_config();
 }
 
 static void settings_defaults(obs_data_t *s)
@@ -1747,6 +2467,10 @@ static void settings_defaults(obs_data_t *s)
 	obs_data_set_default_string(s, "scene", DEFAULT_SCENE);
 	obs_data_set_default_int(s, "count", 0);
 	obs_data_set_default_bool(s, "audio_focus", true);
+	obs_data_set_default_bool(s, "frame", true);
+	obs_data_set_default_bool(s, "backdrop", true);
+	obs_data_set_default_int(s, "frame_color", DEFAULT_COLOR);
+	obs_data_set_default_string(s, "names", "top");
 	obs_data_set_default_string(s, "layout", "right");
 	obs_data_set_default_string(s, "entry", "slide");
 	obs_data_set_default_string(s, "easing", "smooth");
@@ -1784,6 +2508,35 @@ static void describe_stream(struct dstr *out, const char *name)
 	obs_source_release(src);
 }
 
+static void stream_address(const char *name, char *out)
+{
+	*out = 0;
+	obs_source_t *src = *name ? obs_get_source_by_name(name) : NULL;
+	if (src && is(obs_source_get_unversioned_id(src), "ffmpeg_source")) {
+		obs_data_t *s = obs_source_get_settings(src);
+		if (!obs_data_get_bool(s, "is_local_file"))
+			copy_name(out, obs_data_get_string(s, "input"));
+		obs_data_release(s);
+	}
+	obs_source_release(src);
+}
+
+/* Hai nguon chung mot dia chi thi ra cung mot hinh: de nham la plugin chia sai man */
+static void describe_same_stream(struct dstr *out)
+{
+	static char address[NSLOT][NAME_LEN];
+	for (int s = 0; s < NSLOT; s++) {
+		stream_address(slot_name(s), address[s]);
+		for (int k = 0; k < s && *address[s]; k++) {
+			if (is(address[s], address[k]) && !is(slot_name(s), slot_name(k))) {
+				add_line(out, "   \"%s\" đang nhập cùng địa chỉ với \"%s\" nên hai ô sẽ ra cùng một hình.",
+					 slot_name(s), slot_name(k));
+				break;
+			}
+		}
+	}
+}
+
 /* Bao cao nhan dien duoc gi va con thieu gi */
 static void describe_players(struct dstr *out)
 {
@@ -1799,6 +2552,7 @@ static void describe_players(struct dstr *out)
 		describe_stream(out, slot_name(i));
 		describe_stream(out, p->cam);
 	}
+	describe_same_stream(out);
 	if (order_count >= 2)
 		add_line(out, "Bấm phím bây giờ sẽ vào chế độ %d người.", order_count);
 	else
@@ -1916,8 +2670,8 @@ static bool on_try(obs_properties_t *props, obs_property_t *p, void *data)
 static bool add_video_source(void *param, obs_source_t *src)
 {
 	obs_property_t **lists = param;
-	const char *name = obs_source_get_name(src);
-	if (obs_source_get_output_flags(src) & OBS_SOURCE_VIDEO)
+	const char *name = obs_source_get_name(src), *id = obs_source_get_unversioned_id(src);
+	if ((obs_source_get_output_flags(src) & OBS_SOURCE_VIDEO) && !is(id, BACK_ID) && !is(id, FRAME_ID))
 		for (int i = 0; i < NSLOT; i++)
 			obs_property_list_add_string(lists[i], name, name);
 	return true;
@@ -1937,8 +2691,8 @@ static obs_property_t *add_choice(obs_properties_t *props, const char *key, cons
 static obs_properties_t *settings_properties(void *data)
 {
 	UNUSED_PARAMETER(data);
-	static const char *const layouts[][2] = {{"Màn chính bên trái, màn phụ bên phải", "right"},
-						 {"Màn chính bên phải, màn phụ bên trái", "left"},
+	static const char *const layouts[][2] = {{"Màn phụ bên phải", "right"},
+						 {"Màn phụ bên trái", "left"},
 						 {"Bố cục riêng đã lưu", "custom"}};
 	static const char *const entries[][2] = {{"Trượt từ cạnh màn hình", "slide"},
 						 {"Phóng to từ giữa ô", "zoom"},
@@ -1950,6 +2704,9 @@ static obs_properties_t *settings_properties(void *data)
 	static const char *const fits[][2] = {{"Vừa khung, giữ tỉ lệ", "fit"},
 					      {"Lấp đầy, cắt phần thừa", "fill"},
 					      {"Kéo giãn đầy khung", "stretch"}};
+	static const char *const names[][2] = {{"Góc trên trái", "top"},
+					       {"Góc dưới trái", "bottom"},
+					       {"Không hiện", "none"}};
 	static const char *const returns[][2] = {{"Scene vừa xem trước đó", ""}};
 	obs_properties_t *props = obs_properties_create();
 	obs_properties_t *people = obs_properties_create();
@@ -1995,6 +2752,10 @@ static obs_properties_t *settings_properties(void *data)
 			obs_property_list_add_string(back, *name, *name);
 	CHOICE(look, "layout", "Bố cục", layouts);
 	obs_properties_add_button2(look, "save_layout", "Lưu vị trí các ô hiện tại làm bố cục riêng", on_save_layout, NULL);
+	obs_properties_add_bool(look, "frame", "Vẽ khung quanh các ô");
+	obs_properties_add_color(look, "frame_color", "Màu khung");
+	CHOICE(look, "names", "Tên người chơi trên game", names);
+	obs_properties_add_bool(look, "backdrop", "Lấp chỗ trống bằng nền mờ của màn chính");
 	obs_properties_add_int_slider(look, "margin", "Lề ngoài (px)", 0, 80, 1);
 	obs_properties_add_int_slider(look, "gap", "Khoảng cách giữa các ô (px)", 0, 60, 1);
 	CHOICE(look, "entry", "Kiểu xuất hiện", entries);
@@ -2044,6 +2805,13 @@ static void task_test_key(void *data)
 {
 	if (!data) {
 		on_menu(NULL);
+		return;
+	}
+	if (data >= (void *)3) {
+		obs_data_t *d = obs_data_create();
+		obs_data_set_int(d, "count", (intptr_t)data - 1);
+		obs_source_update(settings_source, d);
+		obs_data_release(d);
 		return;
 	}
 	obs_properties_t *props = settings_properties(NULL);
@@ -2121,6 +2889,7 @@ static void stop_everything(void)
 {
 	ready = false;
 	clear_anim();
+	drop_view();
 	if (inside || held_count)
 		release_audio();
 	inside = false;
@@ -2194,12 +2963,13 @@ bool obs_module_load(void)
 	};
 	InitializeCriticalSection(&lock);
 	obs_register_source(&si);
+	register_frame_sources();
 
 	settings_source = obs_source_create_private(SETTINGS_ID, "AOE Multiview", NULL);
 	settings_data = obs_source_get_settings(settings_source);
 	hotkey = obs_hotkey_register_frontend(HOTKEY_NAME, "AOE: Bật / tắt nhiều màn", on_hotkey, NULL);
 #ifdef AOE_TEST
-	for (size_t i = 0; i < 3; i++)
+	for (size_t i = 0; i < 6; i++)
 		obs_hotkey_register_frontend("aoe_test", "aoe_test", on_test_key, (void *)i);
 #endif
 	obs_frontend_add_tools_menu_item("AOE Multiview", on_menu, NULL);
@@ -2216,6 +2986,9 @@ void obs_module_unload(void)
 	obs_frontend_remove_event_callback(on_event, NULL);
 	obs_frontend_remove_save_callback(on_save, NULL);
 	clear_anim();
+	drop_view();
+	obs_weak_source_release(view.picture);
+	free_labels();
 	obs_source_release(settings_source);
 	obs_data_release(settings_data);
 	settings_source = NULL;

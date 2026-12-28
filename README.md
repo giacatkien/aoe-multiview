@@ -4,6 +4,7 @@ Plugin cho OBS Studio 33 trở lên (Windows): bấm một phím, màn game đan
 
 - Tự nhận người chơi theo các scene có Media RTMP / SRT, tự chọn bố cục 2, 3 hoặc 4 người theo số luồng đang phát.
 - Tự nhận camera tên `cam 1` đến `cam 4`.
+- Tự vẽ khung, tên người chơi và nền mờ cho cả ba bố cục.
 - Ở nhiều màn chỉ hiện hình game và chỉ nghe tiếng màn chính. Scene gốc không bị sửa.
 
 ## Cài đặt

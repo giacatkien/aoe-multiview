@@ -20,11 +20,24 @@ Số người tự chọn theo số luồng RTMP/SRT **đang có hình** lúc b�
 |---|---|
 | 4 | 1 to, 3 nhỏ, 4 camera |
 | 3 | 1 to, 2 nhỏ, 3 camera |
-| 2 hoặc ít hơn | 1 to, 1 nhỏ, 2 camera |
+| 2 hoặc ít hơn | 1 to ở góc trên trái, 1 nhỏ bên phải, 2 camera hàng dưới cùng |
 
 Có người vào thêm hoặc rớt mạng khi đang ở nhiều màn thì bố cục giữ nguyên. Bấm phím về rồi bấm lại để đếm lại.
 
-Muốn luôn hiện đúng 2, 3 hoặc 4 người: chọn ở **Tools > AOE Multiview > Số người hiện**.
+Muốn luôn hiện đúng 2, 3 hoặc 4 người: chọn ở **Tools > AOE Multiview > Số người hiện**. Đổi lúc đang ở nhiều màn thì thấy ngay.
+
+## Khung, bảng tên và nền
+
+Plugin tự vẽ khung quanh các ô, tên người chơi (lấy từ tên scene), và lấp chỗ trống bằng nền mờ của màn chính.
+
+Chỉnh ở **Tools > AOE Multiview**, nhóm **Bố cục và hiệu ứng**:
+
+- **Bố cục:** màn phụ bên phải hoặc bên trái.
+- **Vẽ khung quanh các ô**, **Màu khung**.
+- **Tên người chơi trên game:** góc trên trái, góc dưới trái, hoặc không hiện.
+- **Lấp chỗ trống bằng nền mờ của màn chính.**
+
+Khung và nền là hai nguồn **AOE Khung**, **AOE Nền** trong scene AOE MULTIVIEW, đã khóa sẵn. Đừng xóa, muốn tắt thì bỏ chọn ở trên.
 
 ## Chỉ hiện hình game
 
@@ -32,7 +45,7 @@ Muốn luôn hiện đúng 2, 3 hoặc 4 người: chọn ở **Tools > AOE Mult
 
 Plugin đưa thẳng Media vào ô chứ không tắt nguồn nào trong scene của bạn, nên scene gốc luôn nguyên vẹn. Media đang cắt mép hoặc kéo giãn trong scene thế nào thì trong ô cũng vậy.
 
-Muốn có logo hay khung khi ở nhiều màn: thêm chúng vào scene **AOE MULTIVIEW**.
+Muốn có logo riêng khi ở nhiều màn: thêm chúng vào scene **AOE MULTIVIEW**.
 
 ## Âm thanh
 
@@ -54,6 +67,8 @@ Muốn có logo hay khung khi ở nhiều màn: thêm chúng vào scene **AOE MU
 1. Tạo một scene, ví dụ `CAM`, thêm 4 Media Source tên `cam 1` đến `cam 4`. Không cần tự thêm vào scene nhiều màn, plugin làm việc đó khi bấm phím.
 2. Trong mỗi Media: bỏ chọn **Local File**, nhập địa chỉ, rồi bỏ chọn **Restart playback when source becomes active** và **Close file when inactive**. Nếu để, camera sẽ đen vài giây mỗi lần bấm phím.
 
+Mỗi nguồn phải có địa chỉ (stream key) riêng. Hai nguồn chung một địa chỉ thì ra cùng một hình; bảng cài đặt sẽ báo nếu gặp.
+
 Camera chưa phát thì ô của nó để trống, có hình lúc nào hiện lúc đó. Số người chỉ tính theo luồng game, không tính camera.
 
 Vào **Tools > AOE Multiview** để xem kết quả nhận diện. Nếu sai, chọn tay trong danh sách.
@@ -63,7 +78,7 @@ Vào **Tools > AOE Multiview** để xem kết quả nhận diện. Nếu sai, c
 1. Bấm phím để vào nhiều màn, kéo các ô trong khung xem của OBS.
 2. Vào **Tools > AOE Multiview**, bấm **Lưu vị trí các ô hiện tại làm bố cục riêng**. Bố cục 2, 3 và 4 người được lưu riêng.
 
-Có thể thêm ảnh nền, khung viền, bảng tên vào scene **AOE MULTIVIEW**. Plugin chỉ di chuyển các ô của nó.
+Có thể thêm logo, khung viền của bạn vào scene **AOE MULTIVIEW**. Plugin chỉ di chuyển các ô của nó. Muốn dùng ảnh nền riêng thì bỏ chọn nền mờ.
 
 ## Lưu ý khi phát trực tiếp
 

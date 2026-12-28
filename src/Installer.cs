@@ -12,12 +12,12 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("AOE Multiview cho OBS Studio")]
 [assembly: AssemblyProduct("AOE Multiview")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyFileVersion("1.5.1.0")]
 
 static class Program
 {
-    public const string Version = "1.3.0";
+    public const string Version = "1.5.1";
     const string Id = "aoe-multiview";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Id;
     static readonly Version MinObs = new Version(33, 0);
