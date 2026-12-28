@@ -1,0 +1,74 @@
+# AOE Multiview: plugin OBS thu nhiều màn game bằng một phím
+
+## Cài đặt
+
+1. Đóng OBS.
+2. Chạy **AOE-Multiview-Setup.exe**, bấm **Cài đặt**, rồi **Mở OBS**.
+3. Trong OBS, vào **Settings > Hotkeys**, tìm **AOE: Bật / tắt nhiều màn** và gán một phím.
+
+Cần OBS 33.0 trở lên. Bộ cài chưa có chữ ký số, nên Windows có thể hiện "Windows protected your PC". Khi đó bấm **More info > Run anyway**.
+
+Gỡ plugin: chạy lại bộ cài rồi bấm **Gỡ cài đặt**, hoặc gỡ trong Settings > Apps của Windows.
+
+## Một phím duy nhất
+
+Đang ở scene của một người chơi, bấm phím: màn đó thu nhỏ thành màn chính, các màn khác và camera chạy vào. Bấm lại: phóng to về scene vừa xem.
+
+Số người tự chọn theo số luồng RTMP/SRT **đang có hình** lúc bấm phím:
+
+| Luồng đang phát | Bố cục |
+|---|---|
+| 4 | 1 to, 3 nhỏ, 4 camera |
+| 3 | 1 to, 2 nhỏ, 3 camera |
+| 2 hoặc ít hơn | 1 to, 1 nhỏ, 2 camera |
+
+Có người vào thêm hoặc rớt mạng khi đang ở nhiều màn thì bố cục giữ nguyên. Bấm phím về rồi bấm lại để đếm lại.
+
+Muốn luôn hiện đúng 2, 3 hoặc 4 người: chọn ở **Tools > AOE Multiview > Số người hiện**.
+
+## Chỉ hiện hình game
+
+Ở nhiều màn, mỗi ô chỉ có Media game của người đó. Logo, webcam, khung donate, bảng quân... đặt trong scene người chơi sẽ ẩn đi, và hiện lại đầy đủ khi bấm phím về.
+
+Plugin đưa thẳng Media vào ô chứ không tắt nguồn nào trong scene của bạn, nên scene gốc luôn nguyên vẹn. Media đang cắt mép hoặc kéo giãn trong scene thế nào thì trong ô cũng vậy.
+
+Muốn có logo hay khung khi ở nhiều màn: thêm chúng vào scene **AOE MULTIVIEW**.
+
+## Âm thanh
+
+- Ở nhiều màn: chỉ nghe game của màn chính. Tiếng của những người khác bị tắt, cả phần phát đi lẫn phần bạn tự nghe qua Monitor.
+- Tiếng trong luồng camera chỉ được phát nếu camera đó cũng nằm trong scene của người ở màn chính. Nếu không thì bị tắt, để tránh lặp tiếng game.
+- Monitor (nghe thử) của những người khác được bật lại đúng như cũ khi về bình thường. Plugin không tự bật Monitor cho ai: muốn nghe người nào thì bật Monitor cho Media người đó trong Advanced Audio Properties.
+- Về bình thường: Media game của mọi người chơi được bật tiếng lại, **kể cả cái bạn đã tự tắt trước đó**. Camera chỉ bật lại nếu do plugin tắt.
+- Mic trong Audio Mixer (Settings > Audio) không bị đụng tới. Nhạc hoặc mic đặt bên trong scene người chơi sẽ im khi ở nhiều màn, vì nguồn đó đang ẩn.
+- Muốn tự chỉnh tiếng: bỏ chọn **Chỉ phát và nghe tiếng màn chính khi ở nhiều màn**.
+
+## Plugin tự nhận diện thế nào?
+
+- **Người chơi:** scene nào có một Media nhận luồng mạng (RTMP, SRT...) chiếm từ nửa màn hình trở lên. Tối đa 4 người, theo thứ tự trong danh sách Scenes. TVC, trailer dùng file trong máy và scene có chữ CAM trong tên được bỏ qua.
+- **Màn chính:** luôn là người ở scene đang xem. Ví dụ đang ở CHẨU MẠNH HÀ thì CHẨU MẠNH HÀ to nhất, ba người còn lại giữ thứ tự cũ.
+- **Camera:** đặt tên nguồn là `cam 1`, `cam 2`, `cam 3`, `cam 4` (viết hoa hay liền chữ đều được). Số là thứ tự người chơi từ trên xuống trong danh sách Scenes. Cũng có thể đặt `CAM` kèm tên, ví dụ `CAM CHIM SẺ`.
+
+### Camera qua RTMP / SRT
+
+1. Tạo một scene, ví dụ `CAM`, thêm 4 Media Source tên `cam 1` đến `cam 4`. Không cần tự thêm vào scene nhiều màn, plugin làm việc đó khi bấm phím.
+2. Trong mỗi Media: bỏ chọn **Local File**, nhập địa chỉ, rồi bỏ chọn **Restart playback when source becomes active** và **Close file when inactive**. Nếu để, camera sẽ đen vài giây mỗi lần bấm phím.
+
+Camera chưa phát thì ô của nó để trống, có hình lúc nào hiện lúc đó. Số người chỉ tính theo luồng game, không tính camera.
+
+Vào **Tools > AOE Multiview** để xem kết quả nhận diện. Nếu sai, chọn tay trong danh sách.
+
+## Tự sắp xếp vị trí
+
+1. Bấm phím để vào nhiều màn, kéo các ô trong khung xem của OBS.
+2. Vào **Tools > AOE Multiview**, bấm **Lưu vị trí các ô hiện tại làm bố cục riêng**. Bố cục 2, 3 và 4 người được lưu riêng.
+
+Có thể thêm ảnh nền, khung viền, bảng tên vào scene **AOE MULTIVIEW**. Plugin chỉ di chuyển các ô của nó.
+
+## Lưu ý khi phát trực tiếp
+
+- **Media RTMP/SRT:** để trống ô **Close file when inactive**. Nếu bật, hình sẽ đen vài giây khi chuyển cảnh và plugin không biết luồng đó có đang phát hay không.
+
+## Dành cho người sửa mã
+
+Mã nguồn ở thư mục `src`. Chạy `bash src/make-installer.sh` để tạo lại bộ cài. Thư mục `_build` chứa trình biên dịch và mã nguồn OBS; xóa được nếu không cần sửa plugin.
