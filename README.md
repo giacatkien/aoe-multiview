@@ -3,9 +3,14 @@
 Plugin cho OBS Studio 33 trở lên (Windows): bấm một phím, màn game đang xem thu nhỏ thành màn chính, các màn game khác và camera chạy vào kiểu vMix. Bấm lại thì phóng to trở về.
 
 - Tự nhận người chơi theo các scene có Media RTMP / SRT, tự chọn bố cục 1, 2, 3 hoặc 4 người theo số luồng đang phát.
+- Chọn bố cục một màn chính to, hoặc cân bằng: các màn game to bằng nhau, camera ở dưới.
+- Phím TAB đưa màn phụ lên màn chính, tiếng đổi theo.
+- Biến điện thoại thành bàn phím điều khiển qua Wi-Fi, quét mã QR là dùng được.
 - Tự nhận camera tên `cam 1` đến `cam 4`.
 - Tự vẽ khung, tên người chơi và nền mờ cho cả bốn bố cục.
 - Ở nhiều màn chỉ hiện hình game và chỉ nghe tiếng màn chính. Scene gốc không bị sửa.
+
+![Các bố cục cho 2, 3 và 4 người](hinh/bo-cuc.png)
 
 ## Cài đặt
 
@@ -33,7 +38,7 @@ XScan Studio dùng bản riêng của cả hai plugin: tải [XScan-Plugins.zip]
 
 ## Mã nguồn
 
-- `src/aoe-multiview.c`: plugin (C, libobs và obs-frontend-api).
+- `src/aoe-multiview.c`: plugin (C, libobs và obs-frontend-api). `phone.h`, `phone.html`: điều khiển bằng điện thoại. `draw.h`: mã QR và hình bố cục.
 - `src/Installer.cs`: bộ cài.
 - `src/make-installer.sh`: biên dịch và đóng gói. Cần có trước trong `_build`: zig 0.17.1 (giải nén vào `_build/zig`) và mã nguồn OBS 33.0.1 (giải nén vào `_build/obs-src`).
 - `man-doc/src`: mã nguồn và bộ cài của Màn dọc 9:16, biên dịch bằng `make-installer.sh` trong thư mục đó.

@@ -11,8 +11,8 @@ mkdir -p "$OUT" "$LIB" "$INC"
 export ZIG_GLOBAL_CACHE_DIR="$TOOLS/cache" ZIG_LOCAL_CACHE_DIR="$TOOLS/cache"
 printf '#pragma once\n#define OBS_RELEASE_CANDIDATE 0\n#define OBS_BETA 0\n' > "$INC/obsconfig.h"
 
-FLAGS=(-target x86_64-windows-gnu -std=gnu17 -O2 -Wall -Wextra -Wno-unused-parameter
-  -DAOE_VERSION='"1.6.0"' -I "$INC" -I "${SRC}libobs" -I "${SRC}frontend/api")
+FLAGS=(-target x86_64-windows-gnu -std=gnu17 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-c23-extensions
+  -DAOE_VERSION='"1.8.0"' -I "$INC" -I "${SRC}libobs" -I "${SRC}frontend/api")
 "$ZIG" cc "${FLAGS[@]}" "$@" -c "$ROOT/xscan/aoe-multiview/aoe-multiview.c" -o "$OUT/aoe-multiview.o"
 
 # Thu vien nhap: chi gom cac ham plugin thuc su goi, doc tu file .o
@@ -36,12 +36,12 @@ while i < n:
     i += 1 + aux
 front = sorted(x for x in names if x.startswith('obs_frontend_'))
 core = sorted(x for x in names if x not in front and (x.startswith(('obs_', 'gs_')) or x in
-       ('blog', 'bfree', 'bmalloc', 'brealloc', 'bmemdup', 'bzalloc') or x.startswith('dstr_')))
+       ('blog', 'bfree', 'bmalloc', 'brealloc', 'bmemdup', 'bzalloc') or x.startswith(('dstr_', 'os_'))))
 for dll, syms in (('obs', core), ('obs-frontend-api', front)):
     open(f'{sys.argv[2]}/{dll}.def', 'w').write(f'LIBRARY {dll}.dll\nEXPORTS\n' + '\n'.join(syms) + '\n')
 E
 for l in obs obs-frontend-api; do "$ZIG" dlltool -m i386:x86-64 -d "$LIB/$l.def" -l "$LIB/$l.lib"; done
 "$ZIG" cc -target x86_64-windows-gnu -shared -s -O2 -o "$OUT/aoe-multiview.dll" "$OUT/aoe-multiview.o" \
-  "$LIB/obs.lib" "$LIB/obs-frontend-api.lib" -luser32 -lgdi32
+  "$LIB/obs.lib" "$LIB/obs-frontend-api.lib" -luser32 -lgdi32 -lws2_32 -liphlpapi
 rm -f "$OUT"/aoe-multiview.{o,lib,pdb}
 ls -la "$OUT"

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#14161c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AOE Điều khiển</title>
+<style>
+:root{--bg:#14161c;--key:#262a35;--key2:#303543;--line:#3a4050;--text:#f3f4f7;--dim:#9aa1b2;--gold:#e3b04b;--red:#d8434b;--green:#2f9e6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.3 system-ui,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation;overscroll-behavior:none}
+main{max-width:920px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 12px)}
+#bar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:8px;padding:6px 0 10px;min-height:44px}
+#now{flex:1;min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#now i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);margin-right:8px}
+.off #now i{background:var(--red)}
+.pill{font-size:13px;font-weight:700;padding:4px 9px;border-radius:6px;background:var(--red)}
+h2{font-size:14px;font-weight:600;color:var(--dim);margin:18px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.wide{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+button{appearance:none;font:inherit;font-weight:600;color:var(--text);background:var(--key);border:1px solid var(--line);border-bottom-width:3px;border-radius:12px;min-height:76px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;overflow-wrap:anywhere;width:100%}
+button:active{background:var(--key2);transform:translateY(1px)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.on{background:#4a3a18;border-color:var(--gold);color:#ffe3a6}
+button.live{background:#5b1f25;border-color:var(--red)}
+button.ask{background:var(--gold);border-color:var(--gold);color:#1b1606}
+button small{font-weight:500;font-size:12.5px;color:var(--dim)}
+button.on small{color:#d9bd83}button.ask small{color:#4b3b10}
+.big button{min-height:92px;font-size:18px}
+.two{grid-template-columns:1fr 1fr}
+svg{width:64px;height:36px;display:block}
+#msg{display:none;margin:12vh auto 0;max-width:420px;text-align:center;line-height:1.5}
+.nokey #msg{display:block}.nokey #deck{display:none}
+.off #deck{opacity:.45;pointer-events:none}
+</style>
+</head>
+<body>
+<main>
+<div id="bar"><div id="now"><i></i><span>Đang kết nối…</span></div><span id="p-rec" class="pill" hidden>GHI</span><span id="p-live" class="pill" hidden>LIVE</span></div>
+<div id="msg"><p>Chưa có mã kết nối hoặc mã đã đổi.</p><p>Trong OBS, mở <b>Tools &gt; AOE Multiview</b> rồi quét lại mã QR.</p></div>
+<div id="deck">
+<div class="grid two big" id="g-main"></div>
+<h2>Người chơi</h2><div class="grid wide" id="g-players"></div>
+<h2>Bố cục</h2><div class="grid" id="g-layout"></div>
+<h2>Số người</h2><div class="grid" id="g-count"></div>
+<h2>Scene</h2><div class="grid wide" id="g-scenes"></div>
+<h2>Âm thanh</h2><div class="grid wide" id="g-audio"></div>
+<h2>Ghi và phát</h2><div class="grid" id="g-out"></div>
+</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let key=location.hash.slice(1);
+try{if(key)localStorage.setItem('aoe-key',key);else key=localStorage.getItem('aoe-key')||''}catch(e){}
+let S=null,asked=null,misses=0;
+async function call(path,body){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+  try{
+    const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Key':key},body:body&&JSON.stringify(body),signal:c.signal,cache:'no-store'});
+    if(r.status===403){document.body.classList.add('nokey');$('now').lastChild.textContent='Chưa kết nối';throw 403}
+    document.body.classList.remove('nokey');
+    return await r.json();
+  }finally{clearTimeout(t)}
+}
+async function act(a,v){
+  if(navigator.vibrate)navigator.vibrate(15);
+  try{await call('/api/do',{a,v});clearTimeout(timer);timer=setTimeout(poll,120)}catch(e){}
+}
+/* Giu nut cu, chi doi noi dung: bam dung luc cap nhat khong bi truot */
+function fill(id,list){
+  const box=$(id);
+  while(box.children.length>list.length)box.lastChild.remove();
+  list.forEach((b,i)=>{
+    let e=box.children[i];
+    if(!e){e=document.createElement('button');e.type='button';e.onclick=()=>e.run();box.append(e)}
+    const k=id+':'+(b.id??b.t),ask=asked===k;
+    const sig=JSON.stringify([b.t,b.s,b.on,b.live,b.svg,ask]);
+    if(e.sig!==sig){
+      e.sig=sig;e.className=ask?'ask':b.live?'live':b.on?'on':'';
+      e.setAttribute('aria-pressed',!!(b.on||b.live));
+      e.replaceChildren();
+      if(b.svg)e.insertAdjacentHTML('beforeend',b.svg);
+      const t=document.createElement('span');t.textContent=ask?'Bấm lại để '+b.ask:b.t;e.append(t);
+      if(b.s&&!ask){const s=document.createElement('small');s.textContent=b.s;e.append(s)}
+    }
+    e.run=()=>{
+      if(b.ask&&asked!==k){asked=k;draw();setTimeout(()=>{if(asked===k){asked=null;draw()}},3000);return}
+      asked=null;act(b.a,b.v);
+    };
+  });
+  const h=box.previousElementSibling;
+  if(h&&h.tagName==='H2')h.hidden=!list.length;
+}
+function icon(kind,n){
+  const r=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${c}"/>`;
+  const M='#4d7fe8',B='#3f9d72',C='#b97b34';let o='';
+  if(kind==='even'){
+    if(n===4){for(let i=0;i<4;i++)o+=r(10+i%2*23,1+(i>>1)*13,21,12,M)+r(10+i*11.3,27.5,10,7,C)}
+    else{const w=(62-(n-1)*2)/n,h=n===2?17:12,y=n===2?1:4;for(let i=0;i<n;i++)o+=r(1+i*(w+2),y,w,h,M)+r(1+i*(w+2)+w*.12,y+h+4,w*.76,h*.8,C)}
+  }else{
+    const L=kind==='left',k=n-1,mw=n===2?40:46,sw=60-mw,mh=n===2?23:25,sh=n===2?11:(mh-(k-1))/k;
+    o+=r(L?63-mw:1,1,mw,mh,M);
+    for(let i=0;i<k;i++)o+=r(L?1:mw+3,n===2?7:1+i*(sh+1),sw,sh,B);
+    const cw=(62-(n-1)*2)/n;
+    for(let i=0;i<n;i++)o+=n===2?r(12+i*24,27,16,8,C):r(1+i*(cw+2),28,cw,7,C);
+  }
+  return `<svg viewBox="0 0 64 36" aria-hidden="true">${o}</svg>`;
+}
+function draw(){
+  if(!S||!S.scenes)return;
+  const n=S.shown>1?S.shown:(S.count>1?S.count:4);
+  $('now').lastChild.textContent=S.inside?'Nhiều màn: '+(S.main||''):(S.scene||'');
+  $('p-rec').hidden=!S.rec;$('p-live').hidden=!S.stream;
+  fill('g-main',[
+    {t:S.inside?'Về một màn':'Nhiều màn',on:S.inside,a:'toggle',id:'tg'},
+    {t:'Đổi màn chính',s:S.inside?'giống phím TAB':'chỉ khi ở nhiều màn',a:'next',id:'nx'}]);
+  fill('g-players',S.players.map(p=>({id:p.i,t:p.name,s:!p.live?'chưa có hình':p.main&&S.inside?'màn chính':S.inside?'đưa lên chính':'xem scene',on:S.inside?p.main:p.name===S.scene,a:'main',v:p.i})));
+  fill('g-layout',[['right','Phụ bên phải'],['left','Phụ bên trái'],['even','Cân bằng']].map(([k,t])=>({id:k,t,svg:icon(k,n),on:S.layout===k,a:'layout',v:k})).concat(S.custom?[{id:'custom',t:'Bố cục riêng',on:S.layout==='custom',a:'layout',v:'custom'}]:[]));
+  fill('g-count',[0,1,2,3,4].map(c=>({id:c,t:c?c+' người':'Tự động',on:S.count===c,a:'count',v:c})));
+  fill('g-scenes',S.scenes.map(x=>({id:x.name,t:x.name,on:x.name===S.scene,a:'scene',v:x.name})));
+  fill('g-audio',S.audio.map(x=>({id:x.ch,t:x.name,s:x.muted?'đang tắt tiếng':'đang có tiếng',live:x.muted,a:x.muted?'unmute':'mute',v:x.ch})));
+  fill('g-out',[
+    {id:'rec',t:S.rec?'Dừng ghi':'Ghi hình',live:S.rec,ask:S.rec?'dừng ghi':'',a:'rec',v:!S.rec},
+    {id:'cam',t:S.vcam?'Tắt camera ảo':'Camera ảo',on:S.vcam,a:'vcam',v:!S.vcam},
+    {id:'live',t:S.stream?'Dừng live':'Phát live',live:S.stream,ask:S.stream?'dừng live':'phát live',a:'stream',v:!S.stream}]);
+}
+let timer;
+async function poll(){
+  clearTimeout(timer);
+  try{const s=await call('/api/state');if(s.scenes)S=s;misses=0;document.body.classList.remove('off');draw()}
+  catch(e){if(++misses>1&&e!==403){document.body.classList.add('off');$('now').lastChild.textContent='Mất kết nối, đang thử lại…'}}
+  timer=setTimeout(poll,document.hidden?3000:700);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+window.addEventListener('hashchange',()=>{if(location.hash.length>1){key=location.hash.slice(1);try{localStorage.setItem('aoe-key',key)}catch(e){}poll()}});
+poll();
+</script>
+</body>
+</html>

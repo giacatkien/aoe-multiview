@@ -23,11 +23,45 @@ Số người tự chọn theo số luồng RTMP/SRT **đang có hình** lúc b�
 | 2 | 1 to ở góc trên trái, 1 nhỏ bên phải, 2 camera hàng dưới cùng |
 | 1 | 1 to ở trên, 2 camera bên dưới |
 
-Chế độ 1 người lấy camera của người đang xem, cộng thêm một camera khác theo thứ tự từ `cam 1` (ưu tiên camera đang có hình). Muốn đổi camera thì chọn tay trong **Tools > AOE Multiview**. Nếu chỉ có 1 camera thì camera nằm giữa.
+Chế độ 1 người lấy camera của người đang xem, cộng thêm một camera khác: ưu tiên `cam 1` đến `cam 4`, rồi tới bất kỳ nguồn nào có chữ CAM trong tên (ví dụ `CAM HỒNG ANH` dù không có người chơi tên đó), cuối cùng là webcam. Camera đang có hình được chọn trước. Muốn đổi camera thì chọn tay trong **Tools > AOE Multiview**. Nếu chỉ có 1 camera thì camera nằm giữa.
 
 Có người vào thêm hoặc rớt mạng khi đang ở nhiều màn thì bố cục giữ nguyên. Bấm phím về rồi bấm lại để đếm lại.
 
 Muốn luôn hiện đúng 1, 2, 3 hoặc 4 người: chọn ở **Tools > AOE Multiview > Số người hiện**. Đổi lúc đang ở nhiều màn thì thấy ngay.
+
+## Chọn bố cục
+
+![Các bố cục cho 2, 3 và 4 người](hinh/bo-cuc.png)
+
+Chọn ở **Tools > AOE Multiview > Bố cục**, hình minh họa nằm ngay bên dưới ô chọn:
+
+- **Màn phụ bên phải**, **Màn phụ bên trái:** một màn chính to, các màn phụ nhỏ.
+- **Cân bằng:** các màn game to bằng nhau ở trên, camera nhỏ hơn ở dưới. Mỗi người có một chỗ cố định theo thứ tự trong danh sách Scenes. 4 người thì game xếp 2 x 2.
+
+Ở kiểu cân bằng, người đang có tiếng được tô vàng bảng tên.
+
+## Phím TAB: đổi màn phụ thành màn chính
+
+Đang ở nhiều màn, bấm **TAB**: người kế tiếp lên màn chính, màn chính cũ xuống chỗ của người đó, tiếng đổi theo. Bấm tiếp để lần lượt qua từng người. Bấm phím thu về thì về scene của người đang ở màn chính.
+
+- Kiểu cân bằng: các ô đứng yên, chỉ tiếng và bảng tên vàng chuyển sang người kế tiếp.
+- 1 người: chuyển sang người chơi khác đang phát, nếu có.
+- Ngoài scene nhiều màn, phím này không làm gì. Alt+Tab và Ctrl+Tab cũng không bị tính.
+- OBS nhận phím cả khi bạn đang gõ ở chương trình khác. Nếu hay bấm TAB trên máy phát, đổi phím ở **Settings > Hotkeys**, mục **AOE: Đổi màn phụ thành màn chính**.
+
+## Điều khiển bằng điện thoại
+
+1. Cho điện thoại và máy chạy OBS vào chung một mạng (Wi-Fi hoặc dây cùng một router).
+2. Mở **Tools > AOE Multiview**, kéo xuống cuối, bấm **Bật điều khiển bằng điện thoại**.
+3. Windows hỏi tường lửa thì bấm **Cho phép (Allow)**, chọn mạng riêng (Private).
+4. Mở camera điện thoại, quét mã QR. Trang hiện ra trong trình duyệt, không cần cài ứng dụng. Muốn mở nhanh lần sau thì chọn **Thêm vào màn hình chính**.
+
+Các nút: vào / ra nhiều màn, đổi màn chính, đưa thẳng một người lên màn chính, bố cục, số người, chuyển scene, tắt / bật tiếng mic và âm thanh máy, ghi hình, camera ảo, phát live. Nút phát live, dừng live và dừng ghi phải bấm hai lần để tránh chạm nhầm.
+
+- Ai có mã QR đều điều khiển được OBS. Đừng để lộ khi đang live. Lỡ lộ thì bấm **Đổi mã**: các điện thoại cũ bị ngắt, quét lại mã mới.
+- Chỉ máy trong mạng nội bộ vào được. Đường truyền không mã hóa, nên chỉ bật trong mạng của bạn, đừng bật ở Wi-Fi công cộng.
+- Không vào được trang: kiểm tra điện thoại không dùng 4G hoặc Wi-Fi khách, rồi vào Windows Security > Firewall > **Allow an app through firewall**, tích ô Private cho OBS.
+- Máy đổi địa chỉ mạng thì quét lại mã QR.
 
 ## Khung, bảng tên và nền
 
@@ -35,7 +69,6 @@ Plugin tự vẽ khung quanh các ô, tên người chơi (lấy từ tên scene
 
 Chỉnh ở **Tools > AOE Multiview**, nhóm **Bố cục và hiệu ứng**:
 
-- **Bố cục:** màn phụ bên phải hoặc bên trái.
 - **Vẽ khung quanh các ô**, **Màu khung**.
 - **Tên người chơi trên game:** góc trên trái, góc dưới trái, hoặc không hiện.
 - **Lấp chỗ trống bằng nền mờ của màn chính.**

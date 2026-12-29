@@ -13,8 +13,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("AOE Multiview cho XScan Studio")]
 [assembly: AssemblyProduct("AOE Multiview")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 /// Mot thu muc XScan Studio
 class Target
@@ -25,7 +25,7 @@ class Target
 
 static class Program
 {
-    public const string Version = "1.6.0";
+    public const string Version = "1.8.0";
     const string Id = "aoe-multiview";
     static readonly Version MinVersion = new Version(32, 2);
 
