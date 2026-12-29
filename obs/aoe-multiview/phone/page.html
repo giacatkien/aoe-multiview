@@ -30,7 +30,7 @@ h1{margin:0;font:24px/1.3 Head,sans-serif;background:linear-gradient(90deg,var(-
 .live #state::before{background:var(--green)}.off #state::before,.nokey #state::before{background:var(--red)}
 #deck,#pick{flex:1;min-height:0;display:grid;gap:12px}
 #deck{grid-template:5fr 5fr 3fr/1fr 1fr}#mv,#tab{grid-column:1/3}
-#pick{grid-template:auto 1fr 1fr/1fr 1fr}[hidden]{display:none!important}
+#pick{grid-template:auto auto 1fr 1fr/1fr 1fr}#pick .tile:last-child{grid-column:1/3}#pick.four .tile:last-child{grid-column:auto}[hidden]{display:none!important}
 button{appearance:none;position:relative;min-width:0;min-height:0;margin:0;padding:0;border:0;background:none;color:#fff;font:inherit;transition:transform .09s}
 button:active{transform:scale(.975)}
 button:focus{outline:0}button:focus-visible{outline:2px dashed #fff;outline-offset:3px}
@@ -52,6 +52,9 @@ svg .main{fill:currentColor;fill-opacity:.55}
 #save:disabled b,#save:disabled svg{color:#7d8595}#save:disabled .edge{background:#ffffff2e}#lay:disabled{opacity:.5}
 #pick header{grid-column:1/-1}#pick h2{margin:0;font:22px/1.3 Head,sans-serif}
 #close{margin-left:auto;width:96px;height:42px}#close .edge{--c:10px;background:#e9b45c6e}#close .plate{--c:9px;padding:0}#close b{font-size:17px}
+#modes{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:12px;height:52px}
+.mode .edge{--c:12px;background:#e9b45c6e}.mode .plate{--c:11px;padding:0}.mode b,.tile .plate b{white-space:nowrap}.mode b{font-size:clamp(16px,4.8vw,21px)}
+.mode.on .edge{background:#ffe2ab}.mode.on .plate{background:linear-gradient(#f0c070,var(--deep));color:#1c1306}
 #mv.on .edge{background:#ffe2ab}
 #mv.on .plate{background:linear-gradient(#f0c070,var(--deep));color:#1c1306}
 #mv.on b{background:none;color:#1c1306}#mv.on svg{color:#1c1306}#mv.on small{color:#3a2609}
@@ -70,7 +73,7 @@ svg .main{fill:currentColor;fill-opacity:.55}
 #pair button{width:76px;height:56px;background:linear-gradient(#f0c070,var(--deep));color:#1c1306;font:18px Head,sans-serif}
 .full #form{display:none!important}.full #state::before{background:var(--neon)}
 .nokey #deck,.nokey #pick,.full #deck,.full #pick{display:none}.full #pair{display:block}.nokey #pair{display:block}
-@media(orientation:landscape){#deck{grid-template:1fr 1fr/5fr 5fr 3fr}#mv,#tab{grid-column:auto;grid-row:1/3}#pick{grid-template:auto 1fr/repeat(4,1fr)}#pick.three{grid-template-columns:repeat(3,1fr)}.tile svg{width:clamp(56px,min(26vh,16vw),150px)}.tile b,.mini b{font-size:clamp(18px,min(2.8vw,7vh),30px)}.mini svg{width:clamp(28px,11vh,60px)}main{padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}.plate svg{width:clamp(44px,20vh,104px)}b{font-size:clamp(30px,min(6vw,13vh),68px)}main{gap:10px}}
+@media(orientation:landscape){#deck{grid-template:1fr 1fr/5fr 5fr 3fr}#mv,#tab{grid-column:auto;grid-row:1/3}#pick{grid-template:auto auto 1fr/repeat(3,1fr)}#pick.four{grid-template:auto auto 1fr/repeat(4,1fr)}#pick .tile:last-child{grid-column:auto}.tile svg{width:clamp(56px,min(26vh,16vw),150px)}.tile b,.mini b{font-size:clamp(18px,min(2.8vw,7vh),30px)}.mini svg{width:clamp(28px,11vh,60px)}main{padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}.plate svg{width:clamp(44px,20vh,104px)}b{font-size:clamp(30px,min(6vw,13vh),68px)}main{gap:10px}}
 @media(orientation:landscape) and (max-height:330px){.plate small{display:none}#pair small{display:block;font-size:14px}.logo{width:30px;height:30px;padding:6px}h1{font-size:19px}}
 @media(max-width:359px){h1{font-size:19px}header{gap:8px}#state{font-size:13px;gap:6px}.logo{width:32px;height:32px;padding:7px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
@@ -95,6 +98,10 @@ const KINDS={right:['PHỤ BÊN PHẢI','Phụ bên phải','<path class="main" 
 left:['PHỤ BÊN TRÁI','Phụ bên trái','<path class="main" d="M15 2h31v18H15z"/><path d="M2 2h9v7H2zM2 13h9v7H2zM2 24h12v6H2zM18 24h12v6H18zM34 24h12v6H34z"/>'],
 even:['CÂN BẰNG','Cân bằng','<path class="main" d="M2 2h20v13H2zM26 2h20v13H26z"/><path d="M4 20h16v10H4zM28 20h16v10H28z"/>'],
 custom:['BỐ CỤC RIÊNG','Bố cục riêng','<path class="main" d="M2 7h26v17H2z"/><path d="M32 2h14v9H32zM32 15h14v6H32zM34 25h12v5H34z"/>']};
+/* TikTok Shop: cùng tên bố cục, khác hình vì không có camera */
+const SHOPS={right:'<path class="main" d="M2 2h33v19H2z"/><path style="fill:#14161c" d="M27 16h19v14H27z"/>',left:'<path class="main" d="M13 2h33v19H13z"/><path style="fill:#14161c" d="M2 16h19v14H2z"/>',
+even:'<path class="main" d="M4 2h18v12H4zM26 2h18v12H26zM15 18h18v12H15z"/>',custom:'<path class="main" d="M2 7h26v17H2z"/><path d="M32 2h14v9H32zM32 15h14v9H32z"/>'};
+const icon=(shop,k)=>shop?SHOPS[k]:KINDS[k][2];
 const good=k=>/^[0-9]{6}$/.test(k);
 const given=()=>[location.pathname.slice(1),location.hash.slice(1)].find(good)||'';
 const store=(k,v)=>{try{return v===undefined?localStorage.getItem(k)||'':localStorage.setItem(k,v)}catch(e){return ''}};
@@ -118,15 +125,15 @@ function draw(){
   $('mvsub').textContent=inside?'Bấm để thu về một màn':'Bấm để vào nhiều màn';
   $('tab').disabled=!inside;
   $('tabsub').textContent=inside?'Đổi màn phụ thành màn chính':'Dùng được khi đang ở nhiều màn';
-  const k=KINDS[now.layout]?now.layout:'right',dirty=!off&&k!==now.saved;
-  $('lay').disabled=off;$('layicon').innerHTML=KINDS[k][2];$('laysub').textContent=KINDS[k][1];
+  const full=now.layout||'right',shop=full.startsWith('shop:'),bare=full.replace('shop:',''),k=KINDS[bare]?bare:'right',dirty=!off&&full!==now.saved;
+  $('lay').disabled=off;$('layicon').innerHTML=icon(shop,k);$('laysub').textContent=(shop?'Shop: ':'')+KINDS[k][1];
   $('save').disabled=!dirty;$('savesub').textContent=dirty?'Đặt làm mặc định':'Đã lưu';
-  const list=Object.keys(KINDS).filter(x=>x!=='custom'||now.custom).join();
-  if(list!==kinds){
-    kinds=list;const p=$('pick');p.className=list.split(',').length<4?'three':'';
-    p.innerHTML='<header><h2>CHỌN BỐ CỤC</h2><button type="button" id="close"><span class="edge cut"></span><span class="plate cut"><b>ĐÓNG</b></span></button></header>'+list.split(',').map(x=>`<button type="button" class="tile" data-k="${x}"><span class="edge cut"></span><span class="plate cut"><svg viewBox="0 0 48 32" aria-hidden="true">${KINDS[x][2]}</svg><b>${KINDS[x][0]}</b></span></button>`).join('');
+  const list=Object.keys(KINDS).filter(x=>x!=='custom'||(shop?now.shop_custom:now.custom)).join(),mark=shop+list;
+  if(mark!==kinds){
+    kinds=mark;const p=$('pick');p.className=list.split(',').length>3?'four':'';
+    p.innerHTML='<header><h2>CHỌN BỐ CỤC</h2><button type="button" id="close"><span class="edge cut"></span><span class="plate cut"><b>ĐÓNG</b></span></button></header><div id="modes" role="group" aria-label="Chế độ">'+[['normal','LIVE THƯỜNG'],['shop','TIKTOK SHOP']].map(m=>`<button type="button" class="mode${(m[0]==='shop')===shop?' on':''}" aria-pressed="${(m[0]==='shop')===shop}" data-m="${m[0]}"><span class="edge cut"></span><span class="plate cut"><b>${m[1]}</b></span></button>`).join('')+'</div>'+list.split(',').map(x=>`<button type="button" class="tile" data-k="${(shop?'shop:':'')+x}"><span class="edge cut"></span><span class="plate cut"><svg viewBox="0 0 48 32" aria-hidden="true">${icon(shop,x)}</svg><b>${KINDS[x][0]}</b></span></button>`).join('');
   }
-  for(const t of document.querySelectorAll('.tile')){t.classList.toggle('on',t.dataset.k===k);t.setAttribute('aria-pressed',t.dataset.k===k)}
+  for(const t of document.querySelectorAll('.tile')){t.classList.toggle('on',t.dataset.k===full);t.setAttribute('aria-pressed',t.dataset.k===full)}
   if(off)show(false);
 }
 function show(open){$('pick').hidden=!open;$('deck').hidden=open}
@@ -136,7 +143,7 @@ async function act(a,v){
 }
 $('mv').onclick=()=>act('toggle');$('tab').onclick=()=>act('next');
 $('lay').onclick=()=>show(true);$('save').onclick=()=>act('save');
-$('pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k){now.layout=b.dataset.k;draw();act('layout',b.dataset.k)}show(false)};
+$('pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m)return act('mode',b.dataset.m);if(b.dataset.k){now.layout=b.dataset.k;draw();act('layout',b.dataset.k)}show(false)};
 $('code').oninput=()=>{const k=$('code').value.replace(/\D/g,'');if(good(k))use(k)};
 $('form').onsubmit=e=>{e.preventDefault();const k=$('code').value.replace(/\D/g,'');if(good(k))use(k);else $('code').focus()};
 function use(k){key=k;spare='';typed=true;misses=0;$('code').blur();poll()}

@@ -1,5 +1,5 @@
 PLUGIN CHO XSCAN STUDIO
-AOE Multiview 1.0 và Màn dọc 9:16 1.0
+AOE Multiview 1.1 và Màn dọc 9:16 1.0
 
 CÀI ĐẶT
 1. Giải nén file zip này ra một thư mục.
@@ -11,7 +11,8 @@ Windows hiện cảnh báo: bấm More info > Run anyway (bộ cài chưa có ch
 
 SAU KHI CÀI
 - Settings > Hotkeys, tìm chữ AOE để gán phím bật / tắt nhiều màn.
-- Có thêm hai phím riêng: vào thẳng bố cục cân bằng, hoặc màn phụ bên trái.
+- Có thêm ba phím riêng: vào thẳng bố cục cân bằng, màn phụ bên trái, hoặc LIVE TIKTOK SHOP.
+- Tools > AOE Multiview, ô Chế độ: LIVE THƯỜNG (có camera) hoặc LIVE TIKTOK SHOP (không camera, có bố cục riêng cho 2, 3, 4 người).
 - Ở nhiều màn, bấm TAB để đưa màn phụ lên màn chính, tiếng đổi theo.
 - Tools > AOE Multiview: chọn bố cục (có hình minh họa), bật điều khiển bằng điện thoại rồi quét mã QR.
 - Khung "Màn dọc 9:16" tự hiện ở lần mở đầu; lần sau mở bằng menu Docks hoặc Tools.

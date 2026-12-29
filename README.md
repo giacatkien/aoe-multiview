@@ -4,23 +4,30 @@ Plugin cho OBS Studio và XScan Studio (Windows): bấm một phím, màn game �
 
 - Tự nhận người chơi theo các scene có Media RTMP / SRT, tự chọn bố cục 1, 2, 3 hoặc 4 người theo số luồng đang phát.
 - Chọn bố cục một màn chính to, hoặc cân bằng: các màn game to bằng nhau, camera ở dưới.
-- Phím tắt riêng cho bố cục cân bằng và phụ bên trái.
+- Hai chế độ: LIVE THƯỜNG, và LIVE TIKTOK SHOP không camera; mỗi chế độ có đủ bố cục phụ bên phải, phụ bên trái, cân bằng.
+- Phím tắt riêng cho bố cục cân bằng, phụ bên trái và LIVE TIKTOK SHOP.
 - Phím TAB đưa màn phụ lên màn chính, tiếng đổi theo.
 - Biến điện thoại thành bàn phím điều khiển qua Wi-Fi (vào / ra nhiều màn, đổi màn chính, chọn và lưu bố cục), quét mã QR là dùng được.
 - Tự nhận camera tên `cam 1` đến `cam 4`.
 - Tự vẽ khung, tên người chơi, và lấp chỗ trống bằng tranh trận đánh AOE.
 - Ở nhiều màn chỉ hiện hình game và chỉ nghe tiếng màn chính. Scene gốc không bị sửa.
 
+LIVE THƯỜNG:
+
 ![Các bố cục cho 2, 3 và 4 người](hinh/bo-cuc.png)
+
+LIVE TIKTOK SHOP:
+
+![Các bố cục LIVE TIKTOK SHOP](hinh/bo-cuc-shop.png)
 
 ## Tải về
 
-Phiên bản 1.0. Mỗi chương trình một bản riêng, không dùng lẫn được:
+AOE Multiview 1.1, Màn dọc 9:16 1.0. Mỗi chương trình một bản riêng, không dùng lẫn được:
 
 | Bạn dùng | Tải ở đây | Hướng dẫn |
 |---|---|---|
-| **OBS Studio** 33 trở lên | [Bản OBS 1.0](https://github.com/giacatkien/aoe-multiview/releases/tag/obs-v1.0) | [obs/HUONG-DAN.txt](obs/HUONG-DAN.txt) |
-| **XScan Studio** | [Bản XScan 1.0](https://github.com/giacatkien/aoe-multiview/releases/tag/xscan-v1.0) | [xscan/HUONG-DAN.md](xscan/HUONG-DAN.md) |
+| **OBS Studio** 33 trở lên | [Bản OBS 1.1](https://github.com/giacatkien/aoe-multiview/releases/tag/obs-v1.1) | [obs/HUONG-DAN.txt](obs/HUONG-DAN.txt) |
+| **XScan Studio** | [Bản XScan 1.1](https://github.com/giacatkien/aoe-multiview/releases/tag/xscan-v1.1) | [xscan/HUONG-DAN.md](xscan/HUONG-DAN.md) |
 
 Mỗi bản có hai bộ cài riêng cho hai plugin, và một file zip gồm cả hai.
 

@@ -60,12 +60,14 @@ struct config {
 	char layout[16], entry[16], easing[16], game_fit[16], cam_fit[16];
 	float margin, gap, duration, stagger;
 	bool frame, backdrop; /* ve khung; lap cho trong */
+	float back_dim;       /* do toi cua hinh nen, 0..0.95 */
 	char back_art[16];    /* battle = tranh tran danh, blur = nen mo tu man chinh */
 	uint32_t color;       /* mau khung, ABGR */
 	char names[16];       /* top, bottom, none */
-	bool custom_fixed[MAXP + 1]; /* bo cuc rieng luu tu kieu can bang: camera theo cho cua game */
-	bool has_custom[MAXP + 1][NSLOT];
-	struct box custom[MAXP + 1][NSLOT]; /* [so nguoi][vi tri], theo ti le canvas */
+	bool custom_fixed[2 * MAXP + 1]; /* bo cuc rieng luu tu kieu can bang: camera theo cho cua game */
+	/* [so nguoi][vi tri], theo ti le canvas; [MAXP + so nguoi] la cua LIVE TikTok Shop */
+	bool has_custom[2 * MAXP + 1][NSLOT];
+	struct box custom[2 * MAXP + 1][NSLOT];
 };
 
 struct player {
@@ -80,7 +82,7 @@ struct player {
 };
 
 enum phase { PHASE_ENTER, PHASE_EXIT };
-enum request { REQ_TOGGLE, REQ_LAYOUT, REQ_NEXT, REQ_EVEN, REQ_LEFT, REQ_PHONE, REQ_PICK };
+enum request { REQ_TOGGLE, REQ_LAYOUT, REQ_NEXT, REQ_EVEN, REQ_LEFT, REQ_SHOP, REQ_PHONE, REQ_PICK };
 
 struct track {
 	bool used, hide_after;
@@ -91,7 +93,7 @@ struct track {
 };
 
 struct animation {
-	bool active, done;
+	bool active, done, flip; /* flip: giua chung thi dua man phu len tren man chinh */
 	uint32_t serial;
 	enum phase phase;
 	float time, duration;
@@ -126,15 +128,18 @@ static obs_data_t *settings_data;
 static obs_hotkey_id hotkey, next_hotkey;
 
 /* Phim phu: vao thang mot bo cuc, khong doi bo cuc da chon trong bang thiet lap */
+#define NKEY 3
 static struct layout_key {
 	const char *name, *label, *saved, *layout;
 	enum request req;
 	obs_hotkey_id id;
-} layout_keys[2] = {
+} layout_keys[NKEY] = {
 	{"aoe_multiview.even", "AOE: Bật / tắt nhiều màn, bố cục cân bằng", "hotkey_even", "even", REQ_EVEN, 0},
 	{"aoe_multiview.left", "AOE: Bật / tắt nhiều màn, màn phụ bên trái", "hotkey_left", "left", REQ_LEFT, 0},
+	{"aoe_multiview.shop", "AOE: Bật / tắt nhiều màn, LIVE TIKTOK SHOP (không camera)", "hotkey_shop", "", REQ_SHOP, 0},
 };
 static char chosen_layout[16]; /* bo cuc trong bang thiet lap; cfg.layout la bo cuc dang dung */
+static char chosen_kind[2][8]; /* kieu da chon cua LIVE thuong [0] va LIVE TikTok Shop [1] */
 static char forced_layout[16]; /* bo cuc phim phu dang ep, "" = khong ep */
 static bool drawing;     /* dang ve hinh minh hoa bo cuc: coi nhu du camera */
 
@@ -169,6 +174,18 @@ static void force_layout(const char *layout)
 	snprintf(cfg.layout, sizeof(cfg.layout), "%s", *layout ? layout : chosen_layout);
 }
 
+/* Bo cuc cua LIVE TikTok Shop mang ten "shop:right", "shop:left"...; cua LIVE thuong thi khong co phan dau */
+#define SHOP "shop:"
+static bool is_shop(const char *layout)
+{
+	return strncmp(layout, SHOP, sizeof(SHOP) - 1) == 0;
+}
+
+static const char *kind_of(const char *layout)
+{
+	return is_shop(layout) ? layout + sizeof(SHOP) - 1 : layout;
+}
+
 static void canvas_size(float *w, float *h)
 {
 	struct obs_video_info ovi;
@@ -186,8 +203,22 @@ static struct box make_box(float x, float y, float w, float h)
 	return b;
 }
 
+/* LIVE TikTok Shop: chi co man game, camera van duoc chon san nhung khong hien */
+static bool no_cams(void)
+{
+	return is_shop(cfg.layout);
+}
+
+/* Cho luu bo cuc rieng cho n nguoi cua che do dang dung */
+static int custom_slot(int n)
+{
+	return no_cams() ? MAXP + n : n;
+}
+
 static int cam_total(void)
 {
+	if (no_cams())
+		return 0;
 	int n = drawing ? 2 : 0;
 	for (int i = 0; i < MAXP && !drawing; i++)
 		n += cam_on[i];
@@ -196,6 +227,8 @@ static int cam_total(void)
 
 static bool any_camera(void)
 {
+	if (no_cams())
+		return false;
 	if (drawing || order_count == 1)
 		return cam_total() > 0;
 	for (int i = 0; i < MAXP; i++)
@@ -253,7 +286,8 @@ static void even_boxes(int n, struct box *out)
  * bang nhau ma chi doi tieng thi nhin nhu bam khong an. */
 static bool fixed_places(int n)
 {
-	return n >= 2 && (is(cfg.layout, "even") || (is(cfg.layout, "custom") && cfg.custom_fixed[n]));
+	return n >= 2 && (is(kind_of(cfg.layout), "even") ||
+			  (is(kind_of(cfg.layout), "custom") && cfg.custom_fixed[custom_slot(n)]));
 }
 
 /* Thu tu dat camera: kieu can bang thi theo thu tu game, cac kieu khac thi theo danh sach nguoi choi */
@@ -272,6 +306,34 @@ static void cam_order(int out[MAXP])
 	}
 }
 
+/* Nhung cho LIVE TikTok Shop khac LIVE thuong bo camera. Tra ve false: cu xep nhu LIVE thuong khong camera. */
+static bool shop_boxes(int n, struct box *out)
+{
+	float W, H;
+	canvas_size(&W, &H);
+	const float m = cfg.margin, g = cfg.gap, inner = W - 2 * m, tall = H - 2 * m;
+	if (n == 1) { /* chi khi ca bo scene co dung mot nguoi choi */
+		const float w = min(inner, tall * ASPECT) * (H > W ? 1.0f : 0.88f), h = w / ASPECT;
+		out[0] = make_box((W - w) / 2, (H - h) / 2, w, h);
+		return true;
+	}
+	if (H > W) { /* khung doc 9:16: xep chong tu tren xuong */
+		const float h = min(inner / ASPECT, (tall - (n - 1) * g) / n), w = h * ASPECT;
+		const float y = (H - n * h - (n - 1) * g) / 2;
+		for (int i = 0; i < n; i++)
+			out[i] = make_box((W - w) / 2, y + i * (h + g), w, h);
+		return true;
+	}
+	if (n == 2 && !fixed_places(n)) { /* man chinh o goc tren, man phu o goc duoi doi dien, de len man chinh */
+		const bool left = is(kind_of(cfg.layout), "left");
+		const float w = min(0.74f * inner, tall * ASPECT), h = w / ASPECT, w2 = 0.41f * inner, h2 = w2 / ASPECT;
+		out[0] = make_box(left ? W - m - w : m, m, w, h);
+		out[1] = make_box(left ? m : W - m - w2, H - m - h2, w2, h2);
+		return true;
+	}
+	return false;
+}
+
 /* Khung theo VI TRI cho che do n nguoi: [0] man chinh, [1..n-1] man phu, [n..2n-1] camera.
  * Rieng 1 nguoi: [0] man chinh, [1..2] camera. */
 static void layout_boxes(int n, struct box *out)
@@ -279,10 +341,15 @@ static void layout_boxes(int n, struct box *out)
 	float W, H;
 	canvas_size(&W, &H);
 	const float m = cfg.margin, g = cfg.gap, inner = W - 2 * m;
-	const bool left = is(cfg.layout, "left");
+	const bool left = is(kind_of(cfg.layout), "left");
 	const int rows = n - 1;
 
-	if (n == 1) {
+	if (no_cams())
+		for (int i = 0; i < max(n * 2, 3); i++)
+			out[i] = make_box(0, 0, 0, 0);
+	if (no_cams() && shop_boxes(n, out)) {
+		/* xong */
+	} else if (n == 1) {
 		/* man chinh ap mep tren, hai camera 16:9 ben duoi rong vua bang man chinh: ca khoi kin chieu cao */
 		const float main_w = min(inner, ((H - 2 * m - g) * ASPECT + g / 2) / 1.5f), main_h = main_w / ASPECT;
 		const float cam_w = (main_w - g) / 2, cam_h = cam_w / ASPECT;
@@ -324,10 +391,11 @@ static void layout_boxes(int n, struct box *out)
 			out[n + i] = make_box(m + i * (cam_w + g), cam_y, cam_w, H - m - cam_y);
 	}
 
-	if (is(cfg.layout, "custom")) {
+	if (is(kind_of(cfg.layout), "custom")) {
+		const int saved = custom_slot(n);
 		for (int i = 0; i < max(n * 2, 3); i++) {
-			const struct box *c = &cfg.custom[n][i];
-			if (cfg.has_custom[n][i])
+			const struct box *c = &cfg.custom[saved][i];
+			if (cfg.has_custom[saved][i])
 				out[i] = make_box(c->x * W, c->y * H, c->w * W, c->h * H);
 		}
 	}
@@ -617,6 +685,7 @@ static void sync_items(obs_scene_t *scene)
 struct stack_job {
 	int lead;
 	bool lead_over_cams;
+	bool lead_under; /* man phu de len man chinh */
 };
 static struct stack_job stacked; /* thu tu lop dang dung, chi luong UI */
 
@@ -635,12 +704,15 @@ static void stack_rank(const struct stack_job *job, int rank[NSLOT])
 			rank[n++] = p;
 		}
 	}
+	if (job->lead_under)
+		rank[n++] = job->lead;
 	for (int p = order_count - 1; p >= 0; p--)
 		if (!used[order[p]])
 			rank[n++] = order[p];
 	for (int pass = 0; pass < 2; pass++) {
 		if (pass == job->lead_over_cams) {
-			rank[n++] = job->lead;
+			if (!job->lead_under)
+				rank[n++] = job->lead;
 		} else {
 			for (int s = MAXP; s < NSLOT; s++)
 				rank[n++] = s;
@@ -1085,7 +1157,8 @@ static void choose_cams(int main)
 static void choose_order(int main)
 {
 	bool take[MAXP] = {0};
-	const int limit = cfg.count ? cfg.count : MAXP;
+	const int count = no_cams() && cfg.count == 1 ? 0 : cfg.count; /* TikTok Shop khong co canh 1 nguoi */
+	const int limit = count ? count : MAXP;
 	int n = 0;
 
 	if (main < 0 || !players[main].valid) {
@@ -1114,8 +1187,9 @@ static void choose_order(int main)
 	bool has_cam = spare_cam_name(2, spare);
 	for (int i = 0; i < MAXP; i++)
 		has_cam = has_cam || *players[i].cam;
+	has_cam = has_cam && !no_cams();
 	for (int i = 0; i < MAXP; i++)
-		if (n < limit && (cfg.count || (n < 2 && !has_cam) || none_live) && !take[i] && players[i].valid)
+		if (n < limit && (count || (n < 2 && !has_cam) || none_live) && !take[i] && players[i].valid)
 			take[i] = ++n > 0;
 
 	order[order_count++] = main;
@@ -1261,7 +1335,7 @@ static void home_boxes(bool shown[NSLOT], struct box home[NSLOT])
 	cam_order(cams);
 	for (int i = 0; i < MAXP; i++) {
 		const int p = cams[i];
-		if (cam_on[p]) {
+		if (cam_on[p] && !no_cams()) {
 			shown[MAXP + p] = true;
 			home[MAXP + p] = by_pos[c++];
 		}
@@ -1269,6 +1343,20 @@ static void home_boxes(bool shown[NSLOT], struct box home[NSLOT])
 }
 
 static void update_view(void);
+
+/* LIVE TikTok Shop: man phu nam de len man chinh thi phai o lop tren */
+static bool subs_over_main(void)
+{
+	struct box b[NSLOT];
+	if (!no_cams() || order_count < 2)
+		return false;
+	layout_boxes(order_count, b);
+	for (int i = 1; i < order_count; i++)
+		if (b[i].x + 1 < b[0].x + b[0].w && b[0].x + 1 < b[i].x + b[i].w && b[i].y + 1 < b[0].y + b[0].h &&
+		    b[0].y + 1 < b[i].y + b[i].h)
+			return true;
+	return false;
+}
 
 static const char *fit_of(int slot)
 {
@@ -1286,7 +1374,7 @@ static void snap_home(void)
 	home_boxes(shown, home);
 	if (!order_count || !get_targets(t))
 		return;
-	struct stack_job job = {order[0], false};
+	struct stack_job job = {order[0], false, subs_over_main()};
 	stacked = job;
 	for (int k = 0; k < 2; k++) {
 		if (!t[k])
@@ -1326,6 +1414,8 @@ static struct view_plan {
 	bool names, names_low;
 	bool mark;                      /* kieu can bang: to dam ten nguoi dang co tieng */
 	bool battle;                    /* lap cho trong bang tranh tran danh */
+	float dim;
+	bool sub_over;
 	struct vec4 color;
 	obs_weak_source_t *picture;     /* hinh man chinh, de lam nen mo */
 } plan;
@@ -1335,6 +1425,8 @@ static struct {
 	struct box box[NSLOT];
 	int rank[NSLOT], main;
 	bool names, names_low, mark, battle;
+	float dim; /* lop toi phu len hinh nen */
+	bool sub_over; /* man phu de len man chinh */
 	struct box bay[MAX_BAYS], blank[MAX_BLANKS];
 	int bays, blanks;
 	struct vec4 color;
@@ -1445,7 +1537,7 @@ static void find_bays(struct view_plan *v)
 {
 	struct box b[NSLOT];
 	float W, H;
-	if (is(cfg.layout, "custom") || (order_count > 2 && !fixed_places(order_count)))
+	if (no_cams() || is(cfg.layout, "custom") || (order_count > 2 && !fixed_places(order_count)))
 		return;
 	canvas_size(&W, &H);
 	const bool even = fixed_places(order_count);
@@ -1558,12 +1650,17 @@ static void update_view(void)
 	stack_rank(&stacked, next.rank);
 	next.main = order[0];
 	find_bays(&next);
+	next.dim = cfg.back_dim;
+	next.sub_over = stacked.lead_under;
 	next.battle = cfg.backdrop && is(cfg.back_art, "battle");
 	if (next.battle && !any_camera()) /* khong co hang camera thi de mot buc lien ca man */
 		next.bays = next.blanks = 0;
 	next.names = !is(cfg.names, "none");
 	next.names_low = is(cfg.names, "bottom");
-	next.mark = cfg.audio_focus && fixed_places(order_count);
+	struct box b[NSLOT] = {0};
+	if (no_cams() && order_count > 1)
+		layout_boxes(order_count, b);
+	next.mark = cfg.audio_focus && (fixed_places(order_count) || (b[0].w > 0 && fabsf(b[0].w - b[1].w) < 1));
 	vec4_from_rgba(&next.color, cfg.color);
 	if (*players[order[0]].media && !next.battle) {
 		obs_source_t *src = obs_get_source_by_name(players[order[0]].media);
@@ -1633,6 +1730,8 @@ static int tick_view(float dt, obs_sceneitem_t *dead[NSLOT])
 	view.names_low = plan.names_low;
 	view.mark = plan.mark;
 	view.battle = plan.battle;
+	view.dim = plan.dim;
+	view.sub_over = plan.sub_over;
 	view.color = plan.color;
 
 	const bool show = !plan.hold && !leaving && (!anim.active || anim.time > anim.duration * 0.5f);
@@ -1759,15 +1858,18 @@ static void draw_tag(int slot, float u, float alpha)
 	const float h = gpu.h[i] * scale + 4 * u, pad = 10 * u, bar = 4 * u;
 	const float w = min(gpu.w[i] * scale + 2 * pad + bar, b->w);
 	const bool low = slot >= MAXP || view.names_low;
-	const float y = low ? b->y + b->h - h : b->y;
+	float y = low ? b->y + b->h - h : b->y;
 	/* dang bi man khac bay ngang qua che: bang ten cung phai bi che */
-	const struct box tag = make_box(b->x, y, w, h);
+	struct box tag = make_box(b->x, y, w, h);
 	int k = 0;
 	while (k < NSLOT && view.rank[k] != slot)
 		k++;
 	for (k++; k < NSLOT; k++)
-		if (view.cell[view.rank[k]] && view.solid[view.rank[k]] && overlap(&tag, &view.box[view.rank[k]]))
-			return;
+		if (view.cell[view.rank[k]] && view.solid[view.rank[k]] && overlap(&tag, &view.box[view.rank[k]])) {
+			if (!view.sub_over || slot != view.main || !low || tag.y == b->y)
+				return;
+			tag.y = y = b->y; /* man phu de len goc duoi cua man chinh: dua ten len goc tren */
+		}
 	fill(b->x, y, w, h, heard ? &view.color : &night, (heard ? 1 : 0.8f) * alpha);
 	fill(b->x, y, bar, h, &view.color, alpha);
 	const struct box in = make_box(b->x + bar + pad, y, w - bar - 2 * pad, h);
@@ -1895,13 +1997,13 @@ static void draw_battle_bay(const struct box *r, float W, float alpha)
 {
 	const float shape = r->w / r->h;
 	if (shape < 0.6f && r->x + r->w / 2 < W / 2)
-		draw_battle(r, 0.1f, 0.5f, 0.85f, alpha); /* tuong cuoi ngua va co */
+		draw_battle(r, 0.1f, 0.5f, 0.65f, alpha); /* tuong cuoi ngua va co */
 	else if (shape < 0.6f)
-		draw_battle(r, 0.845f, 0.5f, 0.85f, alpha); /* thap canh cong thanh */
+		draw_battle(r, 0.845f, 0.5f, 0.65f, alpha); /* thap canh cong thanh */
 	else if (shape > 3)
-		draw_battle(r, 0.5f, 0.52f, 0.85f, alpha); /* toan canh tran danh */
+		draw_battle(r, 0.5f, 0.52f, 0.65f, alpha); /* toan canh tran danh */
 	else
-		draw_battle(r, 0.66f, 0.5f, 0.85f, alpha); /* cong thanh, voi chien */
+		draw_battle(r, 0.66f, 0.5f, 0.65f, alpha); /* cong thanh, voi chien */
 }
 
 static void begin_draw(void)
@@ -1988,18 +2090,20 @@ static void back_render(void *data, gs_effect_t *effect)
 	prepare_gpu();
 	begin_draw();
 	fill(0, 0, W, H, &night, 1);
+	/* nen phai toi hon hinh game de nguoi xem khong bi choi */
 	if (view.battle) {
 		const struct box all = make_box(0, 0, W, H);
 		draw_battle(&all, 0.6f, 0.5f, 0.3f + 0.35f * view.open, 1);
 		for (int i = 0; i < view.bays; i++)
 			draw_battle_bay(&view.bay[i], W, view.still);
+		fill(0, 0, W, H, &night, view.dim);
 	}
 	if (tex) {
 		gs_effect_t *plain = obs_get_base_effect(OBS_EFFECT_DEFAULT);
 		gs_effect_set_texture(gs_effect_get_param_by_name(plain, "image"), tex);
 		while (gs_effect_loop(plain, "Draw"))
 			gs_draw_sprite(tex, 0, (uint32_t)W, (uint32_t)H);
-		fill(0, 0, W, H, &night, 0.55f);
+		fill(0, 0, W, H, &night, view.dim);
 	}
 	for (int s = 0; s < NSLOT; s++) /* o chua co hinh van ra mot o, khong phai lo thung */
 		if (view.cell[s])
@@ -2190,10 +2294,18 @@ static void start_anim(enum phase phase, const bool has_from[NSLOT], const struc
 	update_view();
 }
 
-static void restack_targets(int lead, bool over_cams)
+static bool anim_is(uint32_t id)
+{
+	EnterCriticalSection(&lock);
+	const bool same = anim.active && anim.serial == id;
+	LeaveCriticalSection(&lock);
+	return same;
+}
+
+static void restack_targets(int lead, bool over_cams, bool under)
 {
 	obs_source_t *t[2];
-	struct stack_job job = {lead, over_cams};
+	struct stack_job job = {lead, over_cams, under};
 	stacked = job;
 	if (!get_targets(t))
 		return;
@@ -2502,7 +2614,7 @@ static void enter(const char *from_scene)
 
 	clear_anim();
 	expanded = false;
-	restack_targets(order[0], false);
+	restack_targets(order[0], false, subs_over_main());
 
 	/* Xep san khung xuat phat luc scene chua len song, roi moi cat sang */
 	obs_source_t *t[2];
@@ -2531,15 +2643,34 @@ static void enter(const char *from_scene)
 }
 
 /* Dang o scene nhieu man: chay ve bo cuc hien tai tu bat ky trang thai nao */
-static void go_home(void)
+/* swap: vua doi man chinh. Hai man dang de nhau phai doi ca lop: doi luc chung ngang co, o giua duong bay,
+ * chu doi ngay tu dau thi man dang nho bien mat sau man to. */
+static void go_home_as(bool swap)
 {
 	bool has_from[NSLOT], shown[NSLOT];
 	struct box from[NSLOT], home[NSLOT];
 	current_boxes(has_from, from);
 	home_boxes(shown, home);
 	expanded = false;
-	restack_targets(order[0], false);
+	const bool under = subs_over_main();
+	restack_targets(order[0], false, under && !swap);
 	start_anim(PHASE_ENTER, has_from, from, shown, home, order[0], "", false);
+	EnterCriticalSection(&lock);
+	anim.flip = under && swap;
+	LeaveCriticalSection(&lock);
+}
+
+static void go_home(void)
+{
+	go_home_as(false);
+}
+
+static void task_flip(void *param)
+{
+	if (!ready || !anim_is((uint32_t)(uintptr_t)param) || order_count < 1)
+		return;
+	restack_targets(order[0], false, subs_over_main());
+	update_view();
 }
 
 static void leave(void)
@@ -2566,7 +2697,7 @@ static void leave(void)
 		has_to[lead] = true;
 		to[lead] = dress(lead, make_box(0, 0, W, H));
 	}
-	restack_targets(lead, true);
+	restack_targets(lead, true, lead == order[0] && subs_over_main());
 	start_anim(PHASE_EXIT, has_from, from, has_to, to, lead, goal, seamless);
 }
 
@@ -2593,7 +2724,7 @@ static void set_main(int p)
 			sync_items(obs_scene_from_source(src));
 		obs_source_release(src);
 	}
-	go_home();
+	go_home_as(k < order_count);
 	focus_audio(p);
 	if (scene_exists(players[p].game))
 		copy_name(prev_scene, players[p].game); /* bam thu ve thi ve dung nguoi dang xem */
@@ -2687,6 +2818,29 @@ static void adopt_scene(void)
 	}
 }
 
+static const char *shop_layout(void)
+{
+	static char text[16];
+	snprintf(text, sizeof(text), SHOP "%s", chosen_kind[1]);
+	return text;
+}
+
+/* Doi bo cuc ngay luc dang o nhieu man; doi ca che do LIVE thi chon lai nguoi, vi hai che do tinh so nguoi khac nhau */
+static void change_layout(const char *layout)
+{
+	const bool was = no_cams();
+	force_layout(layout);
+	if (was != no_cams()) {
+		choose_order(order[0]);
+		obs_source_t *src = obs_get_source_by_name(cfg.scene);
+		if (src && obs_scene_from_source(src))
+			sync_items(obs_scene_from_source(src));
+		obs_source_release(src);
+	}
+	go_home();
+	focus_audio(order[0]);
+}
+
 static void handle_request(enum request req)
 {
 	char now[NAME_LEN];
@@ -2713,11 +2867,17 @@ static void handle_request(enum request req)
 			adopt_scene();
 		if (order_count < 1 || is(phone_layout, cfg.layout))
 			return;
-		force_layout(phone_layout);
-		go_home();
+		change_layout(phone_layout);
 	} else if (*now) {
-		const char *layout = req == REQ_EVEN ? "even" : req == REQ_LEFT ? "left" : "";
-		if (!is(now, cfg.scene)) {
+		/* phim can bang, ben trai: giu nguyen che do LIVE; phim TikTok Shop: kieu da chon cua che do do */
+		const bool here = is(now, cfg.scene);
+		const char *kind = req == REQ_EVEN ? "even" : req == REQ_LEFT ? "left" : "";
+		char layout[16] = "";
+		if (*kind)
+			snprintf(layout, sizeof(layout), "%s%s", is_shop(here ? cfg.layout : chosen_layout) ? SHOP : "", kind);
+		else if (req == REQ_SHOP)
+			snprintf(layout, sizeof(layout), "%s", here && no_cams() ? cfg.layout : shop_layout());
+		if (!here) {
 			force_layout(req == REQ_PHONE ? phone_layout : layout);
 			enter(now);
 			return;
@@ -2726,11 +2886,12 @@ static void handle_request(enum request req)
 			adopt_scene();
 		if (order_count < 1)
 			return;
-		/* dang o nhieu man ma bam phim cua bo cuc khac: doi bo cuc chu khong thu ve. 1 nguoi chi co mot kieu. */
-		const bool change = *layout && order_count > 1 && !is(layout, cfg.layout);
-		if (*layout)
-			force_layout(layout);
-		if (change || expanded || (running && phase == PHASE_EXIT))
+		/* dang o nhieu man ma bam phim cua bo cuc khac: doi bo cuc chu khong thu ve. LIVE thuong 1 nguoi chi co mot kieu. */
+		const bool change = *layout && !is(layout, cfg.layout) &&
+				    (order_count > 1 || is_shop(layout) != no_cams());
+		if (change)
+			change_layout(layout);
+		else if (expanded || (running && phase == PHASE_EXIT))
 			go_home();
 		else
 			leave();
@@ -2786,7 +2947,7 @@ static void on_scene_changed(void)
 static void on_tick(void *param, float seconds)
 {
 	UNUSED_PARAMETER(param);
-	bool settle_due = false, finished = false;
+	bool settle_due = false, finished = false, flip = false;
 	uint32_t id = 0;
 	const float dt = seconds > 0.05f ? 0.05f : seconds; /* may khung thi khong nhay coc */
 
@@ -2812,6 +2973,10 @@ static void on_tick(void *param, float seconds)
 		}
 		anim.time += dt;
 		anim.done = finished = done;
+		if (anim.flip && (done || anim.time >= anim.duration * 0.5f)) {
+			anim.flip = false;
+			flip = true;
+		}
 		id = anim.serial;
 	}
 	obs_sceneitem_t *dead[NSLOT];
@@ -2823,6 +2988,8 @@ static void on_tick(void *param, float seconds)
 	web_tick();
 	if (settle_due)
 		obs_queue_task(OBS_TASK_UI, task_settle, NULL, false);
+	if (flip)
+		obs_queue_task(OBS_TASK_UI, task_flip, (void *)(uintptr_t)id, false);
 	if (finished)
 		obs_queue_task(OBS_TASK_UI, task_anim_done, (void *)(uintptr_t)id, false);
 }
@@ -2832,16 +2999,50 @@ static void on_tick(void *param, float seconds)
 
 static void parse_custom(const char *text, int n)
 {
+	const int slots = n > MAXP ? n - MAXP : max(n * 2, 3);
 	int pos;
 	struct box b = {0};
 	while (text && sscanf(text, "%d:%f,%f,%f,%f", &pos, &b.x, &b.y, &b.w, &b.h) == 5) {
-		if (pos >= 0 && pos < max(n * 2, 3)) {
+		if (pos >= 0 && pos < slots) {
 			cfg.custom[n][pos] = b;
 			cfg.has_custom[n][pos] = true;
 		}
 		text = strchr(text, ';');
 		if (text)
 			text++;
+	}
+}
+
+/* Hai che do, moi che do nho kieu bo cuc rieng cua no */
+static const char *layout_in(obs_data_t *s)
+{
+	static char text[16];
+	const bool shop = is(obs_data_get_string(s, "mode"), "shop");
+	snprintf(text, sizeof(text), "%s%s", shop ? SHOP : "", obs_data_get_string(s, shop ? "shop_kind" : "layout"));
+	return text;
+}
+
+/* Ban thu 1.1 dau tien de TikTok Shop chung voi cac bo cuc khac */
+static void upgrade_settings(obs_data_t *s)
+{
+	char key[32], to[32];
+	bool shop = is(obs_data_get_string(s, "layout"), "shop");
+	for (int n = 1; n <= MAXP; n++) {
+		snprintf(key, sizeof(key), "custom_bare%d", n);
+		const bool bare = obs_data_get_bool(s, key);
+		obs_data_erase(s, key);
+		if (!bare)
+			continue;
+		snprintf(key, sizeof(key), "custom_layout%d", n);
+		snprintf(to, sizeof(to), "shop_layout%d", n);
+		obs_data_set_string(s, to, obs_data_get_string(s, key));
+		obs_data_erase(s, key);
+		obs_data_set_string(s, "shop_kind", "custom");
+		shop = shop || is(obs_data_get_string(s, "layout"), "custom");
+	}
+	if (shop) {
+		obs_data_set_string(s, "mode", "shop");
+		obs_data_set_string(s, "layout", "right");
 	}
 }
 
@@ -2865,10 +3066,13 @@ static void read_config(obs_data_t *s)
 	cfg.audio_focus = obs_data_get_bool(s, "audio_focus");
 	cfg.frame = obs_data_get_bool(s, "frame");
 	cfg.backdrop = obs_data_get_bool(s, "backdrop");
+	cfg.back_dim = (float)min(max(obs_data_get_int(s, "back_dim"), 0), 95) / 100;
 	snprintf(cfg.back_art, sizeof(cfg.back_art), "%s", obs_data_get_string(s, "back_art"));
 	cfg.color = (uint32_t)obs_data_get_int(s, "frame_color") | 0xFF000000;
 	snprintf(cfg.names, sizeof(cfg.names), "%s", obs_data_get_string(s, "names"));
-	snprintf(chosen_layout, sizeof(chosen_layout), "%s", obs_data_get_string(s, "layout"));
+	snprintf(chosen_kind[0], sizeof(chosen_kind[0]), "%s", obs_data_get_string(s, "layout"));
+	snprintf(chosen_kind[1], sizeof(chosen_kind[1]), "%s", obs_data_get_string(s, "shop_kind"));
+	snprintf(chosen_layout, sizeof(chosen_layout), "%s", layout_in(s));
 	snprintf(cfg.layout, sizeof(cfg.layout), "%s", *forced_layout ? forced_layout : chosen_layout);
 	snprintf(cfg.entry, sizeof(cfg.entry), "%s", obs_data_get_string(s, "entry"));
 	snprintf(cfg.easing, sizeof(cfg.easing), "%s", obs_data_get_string(s, "easing"));
@@ -2885,6 +3089,10 @@ static void read_config(obs_data_t *s)
 		parse_custom(obs_data_get_string(s, key), n);
 		snprintf(key, sizeof(key), "custom_fixed%d", n);
 		cfg.custom_fixed[n] = obs_data_get_bool(s, key);
+		snprintf(key, sizeof(key), "shop_layout%d", n);
+		parse_custom(obs_data_get_string(s, key), MAXP + n);
+		snprintf(key, sizeof(key), "shop_fixed%d", n);
+		cfg.custom_fixed[MAXP + n] = obs_data_get_bool(s, key);
 	}
 }
 
@@ -2930,8 +3138,11 @@ static void settings_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "frame", true);
 	obs_data_set_default_bool(s, "backdrop", true);
 	obs_data_set_default_string(s, "back_art", "battle");
+	obs_data_set_default_int(s, "back_dim", 50);
 	obs_data_set_default_int(s, "frame_color", DEFAULT_COLOR);
 	obs_data_set_default_string(s, "names", "top");
+	obs_data_set_default_string(s, "mode", "normal");
+	obs_data_set_default_string(s, "shop_kind", "right");
 	obs_data_set_default_string(s, "layout", "right");
 	obs_data_set_default_string(s, "entry", "slide");
 	obs_data_set_default_string(s, "easing", "smooth");
@@ -3046,7 +3257,7 @@ static bool on_layout_changed(void *priv, obs_properties_t *props, obs_property_
 {
 	UNUSED_PARAMETER(priv);
 	UNUSED_PARAMETER(p);
-	if (!is(obs_data_get_string(s, "layout"), chosen_layout))
+	if (!is(layout_in(s), chosen_layout))
 		*phone_layout = 0, force_layout(""); /* nguoi dung vua chon bo cuc khac thi theo lua chon do */
 	read_config(s);
 	show_layouts(props);
@@ -3118,13 +3329,15 @@ static bool on_save_layout(obs_properties_t *props, obs_property_t *p, void *dat
 		release_targets(t);
 	}
 	if (saved) {
-		snprintf(key, sizeof(key), "custom_layout%d", n);
+		const bool shop = no_cams();
+		snprintf(key, sizeof(key), shop ? "shop_layout%d" : "custom_layout%d", n);
 		obs_data_t *s = obs_source_get_settings(settings_source);
 		obs_data_set_string(s, key, text.array);
 		const bool fixed = fixed_places(n);
-		snprintf(key, sizeof(key), "custom_fixed%d", n);
+		snprintf(key, sizeof(key), shop ? "shop_fixed%d" : "custom_fixed%d", n);
 		obs_data_set_bool(s, key, fixed);
-		obs_data_set_string(s, "layout", "custom");
+		obs_data_set_string(s, shop ? "shop_kind" : "layout", "custom");
+		obs_data_set_string(s, "mode", shop ? "shop" : "normal");
 		*phone_layout = 0;
 		force_layout("");
 		read_config(s);
@@ -3134,15 +3347,20 @@ static bool on_save_layout(obs_properties_t *props, obs_property_t *p, void *dat
 		snprintf(head, sizeof(head), "Chưa lưu được: hãy bấm phím để vào scene nhiều màn rồi thử lại.");
 	}
 	dstr_free(&text);
+	show_layouts(props);
 	show_status(props, head);
 	return true;
 }
 
-/* So do ba bo cuc cho 2, 3, 4 nguoi, ve bang chinh ham xep o that. Hang dang chon co vien vang. */
+/* So do cac bo cuc cho 2, 3, 4 nguoi, ve bang chinh ham xep o that. Hang dang chon co vien vang. */
 static void show_layouts(obs_properties_t *props)
 {
-	static const char *const kinds[3] = {"right", "left", "even"};
-	static const char *const titles[3] = {"Phụ bên phải", "Phụ bên trái", "Cân bằng"};
+	const bool shop = is_shop(chosen_layout);
+	obs_property_set_visible(obs_properties_get(props, "layout"), !shop);
+	obs_property_set_visible(obs_properties_get(props, "shop_kind"), shop);
+	obs_property_list_item_disable(obs_properties_get(props, "count"), 1, shop); /* TikTok Shop khong co canh 1 nguoi */
+	static const char *const kinds[] = {"right", "left", "even"};
+	static const char *const titles[] = {"Phụ bên phải", "Phụ bên trái", "Cân bằng"};
 	const struct config keep = cfg;
 	struct dstr text = {0};
 	struct picture p;
@@ -3158,8 +3376,8 @@ static void show_layouts(obs_properties_t *props)
 	cfg.gap = W / 90;
 	for (int row = 0; row < 3; row++) {
 		const int y = top + row * (ch + gap);
-		const bool on = is(chosen_layout, kinds[row]);
-		snprintf(cfg.layout, sizeof(cfg.layout), "%s", kinds[row]);
+		const bool on = is(kind_of(chosen_layout), kinds[row]);
+		snprintf(cfg.layout, sizeof(cfg.layout), "%s%s", shop ? SHOP : "", kinds[row]);
 		picture_text(&p, 0, y, left, ch, 14, on ? INK_GOLD : INK_GREY, titles[row]);
 		for (int n = 2; n <= MAXP; n++) {
 			struct box b[NSLOT];
@@ -3172,12 +3390,14 @@ static void show_layouts(obs_properties_t *props)
 				picture_fill(&p, x - 3, y - 3, cw + 6, ch + 6, INK_GOLD);
 			picture_fill(&p, x, y, cw, ch, INK_PANEL);
 			layout_boxes(n, b);
-			for (int i = 0; i < n * 2; i++) {
+			for (int i = 0; i < (shop ? n : n * 2); i++) {
 				const int bx = (int)(b[i].x * k + 0.5f), by = (int)(b[i].y * k + 0.5f);
 				const int bw = (int)((b[i].x + b[i].w) * k + 0.5f) - bx;
 				const int bh = (int)((b[i].y + b[i].h) * k + 0.5f) - by;
 				const bool cam = i >= n, main = i == 0 || (!cam && row == 2);
 				snprintf(label, sizeof(label), "%d", i % n + 1);
+				if (shop && i > 0) /* vien toi de thay ro man phu de len man chinh */
+					picture_fill(&p, x + bx - 1, y + by - 1, bw + 1, bh + 1, INK_PANEL);
 				picture_fill(&p, x + bx, y + by, bw, bh, cam ? INK_CAM : main ? INK_MAIN : INK_SUB);
 				if (bh >= 12)
 					picture_text(&p, x + bx, y + by, bw, bh, min(bh - 2, 14), INK_WHITE, label);
@@ -3187,7 +3407,8 @@ static void show_layouts(obs_properties_t *props)
 	drawing = false;
 	cfg = keep;
 	picture_end(&p, &text);
-	dstr_cat(&text, "<br>Xanh dương: màn chính, xanh lá: màn phụ, cam: camera.");
+	dstr_cat(&text, shop ? "<br>LIVE TIKTOK SHOP, không camera. Xanh dương: màn chính, xanh lá: màn phụ."
+			     : "<br>Xanh dương: màn chính, xanh lá: màn phụ, cam: camera.");
 	obs_property_set_description(obs_properties_get(props, "layout_picture"), text.array);
 	dstr_free(&text);
 }
@@ -3267,12 +3488,12 @@ static bool on_phone_key(obs_properties_t *props, obs_property_t *p, void *data)
 	return true;
 }
 
-static bool have_custom(void)
+static bool have_custom(bool shop)
 {
-	const int n = on_air() ? order_count : 0;
+	const int n = on_air() ? order_count : 0, first = shop ? MAXP : 0;
 	for (int c = n ? n : 1; c <= (n ? n : MAXP); c++)
 		for (int i = 0; i < NSLOT; i++)
-			if (cfg.has_custom[c][i])
+			if (cfg.has_custom[first + c][i])
 				return true;
 	return false;
 }
@@ -3285,7 +3506,8 @@ static const char *shown_layout(void)
 
 static void pick_layout(const char *v)
 {
-	if (!is(v, "right") && !is(v, "left") && !is(v, "even") && !(is(v, "custom") && have_custom()))
+	const char *kind = kind_of(v);
+	if (!is(kind, "right") && !is(kind, "left") && !is(kind, "even") && !(is(kind, "custom") && have_custom(is_shop(v))))
 		return;
 	snprintf(phone_layout, sizeof(phone_layout), "%s", v);
 	request(REQ_PICK);
@@ -3297,7 +3519,8 @@ static void save_layout(void)
 	char v[16];
 	snprintf(v, sizeof(v), "%s", shown_layout());
 	obs_data_t *s = obs_source_get_settings(settings_source);
-	obs_data_set_string(s, "layout", v);
+	obs_data_set_string(s, "mode", is_shop(v) ? "shop" : "normal");
+	obs_data_set_string(s, is_shop(v) ? "shop_kind" : "layout", kind_of(v));
 	read_config(s);
 	obs_data_release(s);
 	*phone_layout = 0;
@@ -3305,7 +3528,7 @@ static void save_layout(void)
 	obs_frontend_save();
 }
 
-/* May chu chi nhan dung bon lenh cua bon nut */
+/* May chu chi nhan dung cac lenh cua cac nut */
 static void web_do(obs_data_t *d)
 {
 	const char *a = obs_data_get_string(d, "a");
@@ -3315,6 +3538,8 @@ static void web_do(obs_data_t *d)
 		request(REQ_NEXT);
 	else if (is(a, "layout"))
 		pick_layout(obs_data_get_string(d, "v"));
+	else if (is(a, "mode"))
+		pick_layout(is(obs_data_get_string(d, "v"), "shop") ? shop_layout() : chosen_kind[0]);
 	else if (is(a, "save"))
 		save_layout();
 }
@@ -3336,7 +3561,8 @@ static void task_web_state(void *param)
 		obs_data_t *d = obs_data_create();
 		obs_data_set_bool(d, "ready", true);
 		obs_data_set_bool(d, "inside", on_air());
-		obs_data_set_bool(d, "custom", have_custom());
+		obs_data_set_bool(d, "custom", have_custom(false));
+		obs_data_set_bool(d, "shop_custom", have_custom(true));
 		obs_data_set_string(d, "layout", shown_layout());
 		obs_data_set_string(d, "saved", chosen_layout);
 		text = bstrdup(obs_data_get_json(d));
@@ -3388,6 +3614,7 @@ static obs_properties_t *settings_properties(void *data)
 						 {"Màn phụ bên trái", "left"},
 						 {"Cân bằng: các màn game to bằng nhau", "even"},
 						 {"Bố cục riêng đã lưu", "custom"}};
+	static const char *const modes[][2] = {{"LIVE THƯỜNG", "normal"}, {"LIVE TIKTOK SHOP", "shop"}};
 	static const char *const entries[][2] = {{"Trượt từ cạnh màn hình", "slide"},
 						 {"Phóng to từ giữa ô", "zoom"},
 						 {"Vừa trượt vừa phóng", "both"}};
@@ -3411,6 +3638,7 @@ static obs_properties_t *settings_properties(void *data)
 	char **scenes = obs_frontend_get_scene_names();
 
 	obs_properties_add_text(props, "status", "", OBS_TEXT_INFO);
+	obs_property_set_modified_callback2(CHOICE(props, "mode", "Chế độ", modes), on_layout_changed, NULL);
 	obs_properties_add_button2(props, "build", "Tạo / cập nhật scene nhiều màn", on_build, NULL);
 	obs_properties_add_button2(props, "try", "Chạy thử (giống bấm phím tắt)", on_try, NULL);
 	obs_property_t *count = obs_properties_add_list(props, "count", "Số người hiện", OBS_COMBO_TYPE_LIST,
@@ -3447,6 +3675,7 @@ static obs_properties_t *settings_properties(void *data)
 		if (!is(*name, cfg.scene))
 			obs_property_list_add_string(back, *name, *name);
 	obs_property_set_modified_callback2(CHOICE(look, "layout", "Bố cục", layouts), on_layout_changed, NULL);
+	obs_property_set_modified_callback2(CHOICE(look, "shop_kind", "Bố cục", layouts), on_layout_changed, NULL);
 	obs_properties_add_text(look, "layout_picture", "", OBS_TEXT_INFO);
 	obs_properties_add_button2(look, "save_layout", "Lưu vị trí các ô hiện tại làm bố cục riêng", on_save_layout, NULL);
 	obs_properties_add_bool(look, "frame", "Vẽ khung quanh các ô");
@@ -3454,6 +3683,7 @@ static obs_properties_t *settings_properties(void *data)
 	CHOICE(look, "names", "Tên người chơi trên game", names);
 	obs_properties_add_bool(look, "backdrop", "Lấp chỗ trống bằng hình nền");
 	CHOICE(look, "back_art", "Hình nền", arts);
+	obs_properties_add_int_slider(look, "back_dim", "Độ tối hình nền (%)", 0, 95, 5);
 	obs_properties_add_int_slider(look, "margin", "Lề ngoài (px)", 0, 80, 1);
 	obs_properties_add_int_slider(look, "gap", "Khoảng cách giữa các ô (px)", 0, 60, 1);
 	CHOICE(look, "entry", "Kiểu xuất hiện", entries);
@@ -3552,7 +3782,10 @@ static bool uses_tab(obs_hotkey_id id)
 static void default_next_key(void)
 {
 	obs_data_array_t *keys = obs_data_array_create();
-	if (!uses_tab(hotkey) && !uses_tab(layout_keys[0].id) && !uses_tab(layout_keys[1].id)) {
+	bool taken = uses_tab(hotkey);
+	for (int i = 0; i < NKEY; i++)
+		taken = taken || uses_tab(layout_keys[i].id);
+	if (!taken) {
 		obs_data_t *one = obs_data_create();
 		obs_data_set_string(one, "key", "OBS_KEY_TAB");
 		obs_data_array_push_back(keys, one);
@@ -3620,7 +3853,7 @@ static void on_save(obs_data_t *save, bool saving, void *unused)
 		obs_data_set_array(mine, "hotkey", keys);
 		obs_data_set_array(mine, "hotkey_next", next);
 		obs_data_array_release(next);
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < NKEY; i++) {
 			obs_data_array_t *more = obs_hotkey_save(layout_keys[i].id);
 			obs_data_set_array(mine, layout_keys[i].saved, more);
 			obs_data_array_release(more);
@@ -3639,12 +3872,14 @@ static void on_save(obs_data_t *save, bool saving, void *unused)
 	obs_data_array_t *keys = mine ? obs_data_get_array(mine, "hotkey") : NULL;
 	obs_data_array_t *muted = mine ? obs_data_get_array(mine, "muted") : NULL;
 	obs_data_t *empty = obs_data_create();
+	if (stored)
+		upgrade_settings(stored);
 	if (settings_source)
 		obs_source_reset_settings(settings_source, stored ? stored : empty);
 	/* Scene collection chua tung dung plugin: giu phim tat dang gan */
 	if (keys)
 		obs_hotkey_load(hotkey, keys);
-	for (int i = 0; mine && i < 2; i++) {
+	for (int i = 0; mine && i < NKEY; i++) {
 		obs_data_array_t *more = obs_data_get_array(mine, layout_keys[i].saved);
 		if (more)
 			obs_hotkey_load(layout_keys[i].id, more);
@@ -3765,7 +4000,7 @@ bool obs_module_load(void)
 	hotkey = obs_hotkey_register_frontend(HOTKEY_NAME, "AOE: Bật / tắt nhiều màn", on_hotkey, NULL);
 	next_hotkey = obs_hotkey_register_frontend(NEXT_HOTKEY_NAME, "AOE: Đổi màn phụ thành màn chính", on_next_hotkey,
 						   NULL);
-	for (int i = 0; i < 2; i++)
+	for (int i = 0; i < NKEY; i++)
 		layout_keys[i].id = obs_hotkey_register_frontend(layout_keys[i].name, layout_keys[i].label, on_layout_hotkey,
 								 &layout_keys[i]);
 	default_next_key();

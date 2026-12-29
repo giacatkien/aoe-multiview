@@ -29,28 +29,42 @@ Có người vào thêm hoặc rớt mạng khi đang ở nhiều màn thì bố
 
 Muốn luôn hiện đúng 1, 2, 3 hoặc 4 người: chọn ở **Tools > AOE Multiview > Số người hiện**. Đổi lúc đang ở nhiều màn thì thấy ngay.
 
+## Chọn chế độ LIVE
+
+Ô **Chế độ** ở đầu bảng **Tools > AOE Multiview**, đổi lúc đang ở nhiều màn thì thấy ngay:
+
+- **LIVE THƯỜNG:** có camera, chia màn theo ô **Bố cục** bên dưới.
+- **LIVE TIKTOK SHOP:** bộ bố cục riêng, chỉ có màn game, không camera, cho 2, 3 và 4 người.
+
+![Các bố cục LIVE TIKTOK SHOP](../../hinh/bo-cuc-shop.png)
+
+LIVE TIKTOK SHOP cũng có **Màn phụ bên phải**, **Màn phụ bên trái**, **Cân bằng** và bố cục riêng. 2 người thì màn phụ nằm đè lên góc dưới của màn chính. Chế độ này không có cảnh 1 người: chọn "Luôn 1 người" hay chỉ có 1 luồng đang phát thì vẫn hiện từ 2 màn. Nếu khung hình OBS là khung dọc 9:16 thì các màn game xếp chồng từ trên xuống.
+
+Mỗi chế độ nhớ bố cục đã chọn và vị trí tự kéo riêng của nó, không ảnh hưởng nhau.
+
 ## Chọn bố cục
 
 ![Các bố cục cho 2, 3 và 4 người](../../hinh/bo-cuc.png)
 
-Chọn ở **Tools > AOE Multiview > Bố cục**, hình minh họa nằm ngay bên dưới ô chọn:
+Chọn ở **Tools > AOE Multiview > Bố cục**, hình minh họa của chế độ đang dùng nằm ngay bên dưới ô chọn. Hình trên là LIVE THƯỜNG:
 
 - **Màn phụ bên phải**, **Màn phụ bên trái:** một màn chính to, các màn phụ nhỏ.
 - **Cân bằng:** các màn game to bằng nhau ở trên, camera nhỏ hơn ở dưới. Người ở màn chính nằm ô đầu tiên, góc trên bên trái. 3 người thì game chiếm ba góc, ba camera nằm ở góc dưới bên phải. 4 người thì game xếp 2 x 2.
 
-Ở kiểu cân bằng, người đang có tiếng được tô vàng bảng tên.
+Ở các kiểu có màn game bằng nhau, người đang có tiếng được tô vàng bảng tên.
 
 ### Phím riêng cho từng bố cục
 
-Trong **Settings > Hotkeys** có ba phím bật / tắt nhiều màn:
+Trong **Settings > Hotkeys** có bốn phím bật / tắt nhiều màn:
 
 | Phím | Bố cục |
 |---|---|
 | **AOE: Bật / tắt nhiều màn** | theo bảng cài đặt, mặc định là phụ bên phải |
-| **AOE: Bật / tắt nhiều màn, bố cục cân bằng** | cân bằng |
-| **AOE: Bật / tắt nhiều màn, màn phụ bên trái** | phụ bên trái |
+| **AOE: Bật / tắt nhiều màn, bố cục cân bằng** | cân bằng, theo chế độ LIVE đang dùng |
+| **AOE: Bật / tắt nhiều màn, màn phụ bên trái** | phụ bên trái, theo chế độ LIVE đang dùng |
+| **AOE: Bật / tắt nhiều màn, LIVE TIKTOK SHOP (không camera)** | bố cục đã chọn của LIVE TIKTOK SHOP |
 
-Hai phím dưới chưa gán sẵn, cần dùng thì tự gán. Đang ở nhiều màn mà bấm phím của bố cục khác thì các ô chạy sang bố cục đó. Bấm lại đúng phím của bố cục đang hiện, hoặc bấm phím chính, thì thu về. Hai phím này không làm đổi bố cục đã chọn trong bảng cài đặt.
+Ba phím dưới chưa gán sẵn, cần dùng thì tự gán. Đang ở nhiều màn mà bấm phím của bố cục khác thì các ô chạy sang bố cục đó. Bấm lại đúng phím của bố cục đang hiện, hoặc bấm phím chính, thì thu về. Ba phím này không làm đổi bố cục đã chọn trong bảng cài đặt.
 
 ## Phím TAB: đổi màn phụ thành màn chính
 
@@ -73,8 +87,8 @@ Trang vừa khít một màn hình, cầm dọc hay ngang đều không phải c
 
 - **MULTIVIEW:** vào / ra nhiều màn. Nút sáng vàng khi đang ở nhiều màn.
 - **TAB:** đổi màn phụ thành màn chính. Nút mờ đi khi không ở nhiều màn.
-- **BỐ CỤC:** chọn phụ bên phải, phụ bên trái, cân bằng, hoặc bố cục riêng nếu bạn đã lưu. Đang ở nhiều màn thì các ô chạy sang ngay, không thì lần bấm MULTIVIEW sau mới dùng.
-- **LƯU:** đặt bố cục đang chọn làm mặc định cho phím chính, giống như chọn trong bảng cài đặt. Nút sáng lên khi bố cục đang chọn khác bố cục đã lưu.
+- **BỐ CỤC:** chọn chế độ LIVE THƯỜNG hoặc TIKTOK SHOP, rồi chọn phụ bên phải, phụ bên trái, cân bằng, hoặc bố cục riêng nếu bạn đã lưu. Đang ở nhiều màn thì các ô chạy sang ngay, không thì lần bấm MULTIVIEW sau mới dùng.
+- **LƯU:** đặt bố cục đang chọn làm mặc định cho phím chính, giống như chọn trong bảng cài đặt. Đang ở TIKTOK SHOP mà lưu thì ô **Chế độ** cũng đổi theo. Nút sáng lên khi bố cục đang chọn khác bố cục đã lưu.
 
 Lưu ý:
 
@@ -95,6 +109,7 @@ Chỉnh ở **Tools > AOE Multiview**, nhóm **Bố cục và hiệu ứng**:
 - **Vẽ khung quanh các ô**, **Màu khung**.
 - **Tên người chơi trên game:** góc trên trái, góc dưới trái, hoặc không hiện.
 - **Lấp chỗ trống bằng hình nền**, và **Hình nền**: bối cảnh trận đánh AOE, hoặc nền mờ của màn chính.
+- **Độ tối hình nền (%)**: mặc định 50. Kéo lên nếu nền còn chói, kéo xuống nếu muốn thấy tranh rõ hơn.
 
 Khung và nền là hai nguồn **AOE Khung**, **AOE Nền** trong scene AOE MULTIVIEW, đã khóa sẵn. Đừng xóa, muốn tắt thì bỏ chọn ở trên.
 
