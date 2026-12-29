@@ -4,8 +4,9 @@ Plugin cho OBS Studio 33 trở lên (Windows): bấm một phím, màn game đan
 
 - Tự nhận người chơi theo các scene có Media RTMP / SRT, tự chọn bố cục 1, 2, 3 hoặc 4 người theo số luồng đang phát.
 - Chọn bố cục một màn chính to, hoặc cân bằng: các màn game to bằng nhau, camera ở dưới.
+- Phím tắt riêng cho bố cục cân bằng và phụ bên trái.
 - Phím TAB đưa màn phụ lên màn chính, tiếng đổi theo.
-- Biến điện thoại thành bàn phím điều khiển qua Wi-Fi, quét mã QR là dùng được.
+- Biến điện thoại thành bàn phím hai nút MULTIVIEW và TAB qua Wi-Fi, quét mã QR là dùng được.
 - Tự nhận camera tên `cam 1` đến `cam 4`.
 - Tự vẽ khung, tên người chơi và nền mờ cho cả bốn bố cục.
 - Ở nhiều màn chỉ hiện hình game và chỉ nghe tiếng màn chính. Scene gốc không bị sửa.

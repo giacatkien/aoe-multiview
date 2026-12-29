@@ -36,9 +36,21 @@ Muốn luôn hiện đúng 1, 2, 3 hoặc 4 người: chọn ở **Tools > AOE M
 Chọn ở **Tools > AOE Multiview > Bố cục**, hình minh họa nằm ngay bên dưới ô chọn:
 
 - **Màn phụ bên phải**, **Màn phụ bên trái:** một màn chính to, các màn phụ nhỏ.
-- **Cân bằng:** các màn game to bằng nhau ở trên, camera nhỏ hơn ở dưới. Mỗi người có một chỗ cố định theo thứ tự trong danh sách Scenes. 4 người thì game xếp 2 x 2.
+- **Cân bằng:** các màn game to bằng nhau ở trên, camera nhỏ hơn ở dưới. Mỗi người có một chỗ cố định theo thứ tự trong danh sách Scenes. 3 người thì game chiếm ba góc, ba camera nằm ở góc dưới bên phải. 4 người thì game xếp 2 x 2.
 
 Ở kiểu cân bằng, người đang có tiếng được tô vàng bảng tên.
+
+### Phím riêng cho từng bố cục
+
+Trong **Settings > Hotkeys** có ba phím bật / tắt nhiều màn:
+
+| Phím | Bố cục |
+|---|---|
+| **AOE: Bật / tắt nhiều màn** | theo bảng cài đặt, mặc định là phụ bên phải |
+| **AOE: Bật / tắt nhiều màn, bố cục cân bằng** | cân bằng |
+| **AOE: Bật / tắt nhiều màn, màn phụ bên trái** | phụ bên trái |
+
+Hai phím dưới chưa gán sẵn, cần dùng thì tự gán. Đang ở nhiều màn mà bấm phím của bố cục khác thì các ô chạy sang bố cục đó. Bấm lại đúng phím của bố cục đang hiện, hoặc bấm phím chính, thì thu về. Hai phím này không làm đổi bố cục đã chọn trong bảng cài đặt.
 
 ## Phím TAB: đổi màn phụ thành màn chính
 
@@ -56,9 +68,14 @@ Chọn ở **Tools > AOE Multiview > Bố cục**, hình minh họa nằm ngay b
 3. Windows hỏi tường lửa thì bấm **Cho phép (Allow)**, chọn mạng riêng (Private).
 4. Mở camera điện thoại, quét mã QR. Trang hiện ra trong trình duyệt, không cần cài ứng dụng. Muốn mở nhanh lần sau thì chọn **Thêm vào màn hình chính**.
 
-Các nút: vào / ra nhiều màn, đổi màn chính, đưa thẳng một người lên màn chính, bố cục, số người, chuyển scene, tắt / bật tiếng mic và âm thanh máy, ghi hình, camera ảo, phát live. Nút phát live, dừng live và dừng ghi phải bấm hai lần để tránh chạm nhầm.
+Điện thoại chỉ hiện hai nút lớn, không hiện tên scene hay nguồn nào:
 
-- Ai có mã QR đều điều khiển được OBS. Đừng để lộ khi đang live. Lỡ lộ thì bấm **Đổi mã**: các điện thoại cũ bị ngắt, quét lại mã mới.
+- **MULTIVIEW:** vào / ra nhiều màn, giống phím chính. Nút sáng vàng khi đang ở nhiều màn.
+- **TAB:** đổi màn phụ thành màn chính. Nút mờ đi khi không ở nhiều màn.
+
+Lưu ý:
+
+- Ai có mã QR đều bấm được hai nút này. Đừng để lộ khi đang live. Lỡ lộ thì bấm **Đổi mã**: các điện thoại cũ bị ngắt, quét lại mã mới.
 - Chỉ máy trong mạng nội bộ vào được. Đường truyền không mã hóa, nên chỉ bật trong mạng của bạn, đừng bật ở Wi-Fi công cộng.
 - Không vào được trang: kiểm tra điện thoại không dùng 4G hoặc Wi-Fi khách, rồi vào Windows Security > Firewall > **Allow an app through firewall**, tích ô Private cho OBS.
 - Máy đổi địa chỉ mạng thì quét lại mã QR.

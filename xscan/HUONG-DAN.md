@@ -1,6 +1,6 @@
 # Bản riêng cho XScan Studio
 
-Hai plugin AOE Multiview 1.8.0 và Màn dọc 9:16 1.3.1, làm riêng cho XScan Studio (đã thử với bản 32.2.2-xscan2.6.6). Dùng OBS Studio thì lấy bộ cài ở thư mục ngoài, đừng dùng bản này.
+Hai plugin AOE Multiview 1.9.0 và Màn dọc 9:16 1.3.1, làm riêng cho XScan Studio (đã thử với bản 32.2.2-xscan2.6.6). Dùng OBS Studio thì lấy bộ cài ở thư mục ngoài, đừng dùng bản này.
 
 ## Cài đặt
 
