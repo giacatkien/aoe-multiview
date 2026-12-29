@@ -12,7 +12,7 @@ export ZIG_GLOBAL_CACHE_DIR="$TOOLS/cache" ZIG_LOCAL_CACHE_DIR="$TOOLS/cache"
 printf '#pragma once\n#define OBS_RELEASE_CANDIDATE 0\n#define OBS_BETA 0\n' > "$INC/obsconfig.h"
 
 FLAGS=(-target x86_64-windows-gnu -std=gnu17 -O2 -Wall -Wextra -Wno-unused-parameter
-  -DMD_VERSION='"1.3.0"' -I "$INC" -I "${SRC}libobs" -I "${SRC}frontend/api")
+  -DMD_VERSION='"1.3.1"' -I "$INC" -I "${SRC}libobs" -I "${SRC}frontend/api")
 "$ZIG" cc "${FLAGS[@]}" "$@" -c "$ROOT/man-doc/src/man-doc.c" -o "$OUT/man-doc-916.o"
 
 # Thu vien nhap: chi gom cac ham plugin thuc su goi, doc tu file .o

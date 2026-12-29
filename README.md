@@ -27,12 +27,17 @@ Thêm một màn hình dọc ngay trong OBS, luôn đúng tỷ lệ 9:16, để 
 
 Tải [Man-Doc-Setup.exe](Man-Doc-Setup.exe), đóng OBS rồi chạy. Hướng dẫn: [man-doc/HUONG-DAN.md](man-doc/HUONG-DAN.md).
 
+## Bản cho XScan Studio
+
+XScan Studio dùng bản riêng của cả hai plugin: tải [XScan-Plugins.zip](xscan/XScan-Plugins.zip), giải nén, đóng XScan rồi chạy từng bộ cài. Hướng dẫn: [xscan/HUONG-DAN.md](xscan/HUONG-DAN.md).
+
 ## Mã nguồn
 
 - `src/aoe-multiview.c`: plugin (C, libobs và obs-frontend-api).
 - `src/Installer.cs`: bộ cài.
 - `src/make-installer.sh`: biên dịch và đóng gói. Cần có trước trong `_build`: zig 0.17.1 (giải nén vào `_build/zig`) và mã nguồn OBS 33.0.1 (giải nén vào `_build/obs-src`).
 - `man-doc/src`: mã nguồn và bộ cài của Màn dọc 9:16, biên dịch bằng `make-installer.sh` trong thư mục đó.
+- `xscan`: mã nguồn và bộ cài của bản XScan Studio, tách riêng với bản OBS.
 - `src/ban-lua-cu`: bản Lua đầu tiên, không còn dùng.
 
 ## Giấy phép
