@@ -1,0 +1,22 @@
+PLUGIN CHO XSCAN STUDIO
+AOE Multiview 1.0 và Màn dọc 9:16 1.0
+
+CÀI ĐẶT
+1. Giải nén file zip này ra một thư mục.
+2. Chạy XScan-AOE-Multiview-Setup.exe, bấm Cài đặt.
+3. Chạy XScan-Man-Doc-Setup.exe, bấm Cài đặt.
+4. Cài được cả khi XScan đang mở, khi đó tắt rồi mở lại XScan để nhận plugin.
+Không thấy XScan trong danh sách: bấm "Chọn thư mục…" rồi chỉ tới thư mục có chứa bin và obs-plugins.
+Windows hiện cảnh báo: bấm More info > Run anyway (bộ cài chưa có chữ ký số).
+
+SAU KHI CÀI
+- Settings > Hotkeys, tìm chữ AOE để gán phím bật / tắt nhiều màn.
+- Có thêm hai phím riêng: vào thẳng bố cục cân bằng, hoặc màn phụ bên trái.
+- Ở nhiều màn, bấm TAB để đưa màn phụ lên màn chính, tiếng đổi theo.
+- Tools > AOE Multiview: chọn bố cục (có hình minh họa), bật điều khiển bằng điện thoại rồi quét mã QR.
+- Khung "Màn dọc 9:16" tự hiện ở lần mở đầu; lần sau mở bằng menu Docks hoặc Tools.
+
+GỠ: chạy lại bộ cài, bấm Gỡ cài đặt.
+Bộ này chỉ dùng cho XScan Studio, không dùng cho OBS Studio.
+
+Hướng dẫn đầy đủ và mã nguồn (giấy phép GPL-2.0): https://github.com/giacatkien/aoe-multiview

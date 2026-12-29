@@ -1,6 +1,10 @@
 /* Bien dien thoai thanh ban phim dieu khien: mot may chu web nho chay ngay trong OBS, chi nghe trong mang noi bo.
  *
- *  - Moi lenh phai kem ma bi mat (nam trong ma QR, sau dau # nen khong bao gio di qua duong dia chi).
+ *  - Moi lenh phai kem ma bi mat, gui trong tieu de X-Key. Trang lay ma tu dia chi trong ma QR (/MA): de ma
+ *    sau dau # thi ung dung quet ma nhu Zalo hay cat mat.
+ *  - Ma chi co 6 so cho de go, nen nhap sai nhieu lan thi khoa mot phut: do het mot trieu ma mat hang thang.
+ *  - Moi dien thoai tu dat mot ten ngau nhien (X-Phone). Chi web.max may duoc noi cung luc; may im lang
+ *    WEB_IDLE ms thi mat cho, nen dien thoai doi trinh duyet hay ngat han deu khong giu cho mai.
  *  - Moi ket noi chay mot luong rieng, KHONG bao gio cho luong UI: lenh thi xep hang cho UI, con trang thai
  *    la ban sao UI soan san. Nho vay tat may chu luc nao cung duoc, khong khoa cheo.
  *
@@ -10,7 +14,12 @@
 #define WEB_PORT 8316
 #define WEB_CLIENTS 16
 #define WEB_REQUEST 8192
-#define WEB_KEY 16
+#define WEB_KEY 6
+#define WEB_MAX 8      /* nhieu nhat bao nhieu dien thoai */
+#define WEB_NAME 32
+#define WEB_IDLE 10000 /* ms */
+#define WEB_WRONG 10   /* so lan nhap sai trong mot phut thi khoa */
+#define WEB_LETTERS "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 static const char web_page[] = {
 #embed "phone.html"
@@ -20,6 +29,7 @@ static struct {
 	bool on;
 	int port;
 	char key[WEB_KEY + 1];
+	volatile LONG max;
 	SOCKET listener;
 	HANDLE thread;
 	volatile LONG stop;
@@ -29,14 +39,50 @@ static struct {
 		HANDLE thread;
 		SOCKET s;
 		bool busy;
+		char ip[16];
 	} client[WEB_CLIENTS];
 	char *state;
 	ULONGLONG asked, built;
 	bool queued;
-} web = {.listener = INVALID_SOCKET};
+	struct web_seen { /* may nao da goi toi, ket qua ra sao: de biet vi sao khong noi duoc */
+		char ip[16];
+		const char *what;
+		ULONGLONG at;
+	} seen[8];
+	struct web_phone {
+		char name[WEB_NAME + 1];
+		ULONGLONG at; /* 0: cho trong */
+	} phone[WEB_MAX];
+	ULONGLONG wrong_since, locked_until;
+	int wrong;
+} web = {.max = 1, .listener = INVALID_SOCKET};
 
 static void task_web_do(void *param);    /* UI: thuc hien lenh, param la JSON cap phat bang bmalloc */
 static void task_web_state(void *param); /* UI: soan lai trang thai */
+
+static void web_note(const char *ip, const char *what)
+{
+	EnterCriticalSection(&web.lock);
+	struct web_seen *e = web.seen;
+	for (int i = 0; i < 8; i++) {
+		if (strcmp(web.seen[i].ip, ip) == 0) {
+			e = &web.seen[i];
+			break;
+		}
+		if (web.seen[i].at < e->at)
+			e = &web.seen[i];
+	}
+	const bool fresh = strcmp(e->ip, ip) != 0 || e->what != what;
+	snprintf(e->ip, sizeof(e->ip), "%s", ip);
+	e->what = what;
+	e->at = GetTickCount64();
+	LeaveCriticalSection(&web.lock);
+	if (fresh)
+		info("điện thoại %s: %s", ip, what);
+}
+static const char seen_page[] = "đã mở được trang", seen_ok[] = "đã kết nối", seen_key[] = "mã kết nối không đúng",
+		  seen_full[] = "đã đủ số điện thoại cho phép", seen_lock[] = "nhập sai mã nhiều lần, chờ một phút",
+		  seen_tls[] = "trình duyệt gọi bằng https, cần gõ http://", seen_far[] = "bị chặn vì ở ngoài mạng nội bộ";
 
 static void web_reply(SOCKET s, const char *status, const char *type, const char *body, size_t len)
 {
@@ -85,16 +131,68 @@ static int web_header(const char *head, const char *name, char *out, size_t size
 	return -1;
 }
 
-static bool web_key_ok(const char *head)
+/* Dien thoai nay co duoc dieu khien khong; NULL la duoc, khong thi la dong trang thai tra ve */
+static const char *web_refuse(const char *head, const char *ip)
 {
-	char key[64];
-	int diff = web_header(head, "X-Key", key, sizeof(key)) != WEB_KEY;
-	for (int i = 0; i < WEB_KEY && !diff; i++)
-		diff |= key[i] != web.key[i];
-	return !diff;
+	char key[64], name[64];
+	const bool guess = web_header(head, "X-Key", key, sizeof(key)) == WEB_KEY; /* ma kieu cu khong tinh la do */
+	const bool ok = guess && memcmp(key, web.key, WEB_KEY) == 0;
+	const int len = web_header(head, "X-Phone", name, sizeof(name));
+	const bool named = len >= 8 && len <= WEB_NAME && (int)strspn(name, WEB_LETTERS) == len;
+	const ULONGLONG now = GetTickCount64();
+	struct web_phone *mine = NULL, *spare = NULL;
+	const char *status = NULL, *what = seen_ok;
+
+	EnterCriticalSection(&web.lock);
+	for (int i = 0; i < web.max; i++) {
+		struct web_phone *p = &web.phone[i];
+		if (p->at && named && strcmp(p->name, name) == 0)
+			mine = p;
+		else if (!spare && (!p->at || now - p->at > WEB_IDLE))
+			spare = p;
+	}
+	if (ok && mine) {
+		mine->at = now; /* may dang noi khong bi va lay khi ai do go sai */
+	} else if (now < web.locked_until && guess) {
+		status = "429 Too Many Requests";
+		what = seen_lock;
+	} else if (!ok || !named) {
+		status = "403 Forbidden";
+		what = seen_key;
+		if (guess && !ok) {
+			if (now - web.wrong_since > 60000) {
+				web.wrong_since = now;
+				web.wrong = 0;
+			}
+			if (++web.wrong >= WEB_WRONG) {
+				web.wrong = 0;
+				web.locked_until = now + 60000;
+			}
+		}
+	} else if (spare) {
+		snprintf(spare->name, sizeof(spare->name), "%s", name);
+		spare->at = now;
+	} else {
+		status = "409 Conflict";
+		what = seen_full;
+	}
+	LeaveCriticalSection(&web.lock);
+	web_note(ip, what);
+	return status;
 }
 
-static void web_serve(SOCKET s)
+static int web_phones(void)
+{
+	int n = 0;
+	const ULONGLONG now = GetTickCount64();
+	EnterCriticalSection(&web.lock);
+	for (int i = 0; i < web.max; i++)
+		n += web.phone[i].at && now - web.phone[i].at <= WEB_IDLE;
+	LeaveCriticalSection(&web.lock);
+	return n;
+}
+
+static void web_serve(SOCKET s, const char *ip)
 {
 	char *buf = bzalloc(WEB_REQUEST + 1), length[16];
 	int got = 0, body = 0, want = 0;
@@ -105,6 +203,12 @@ static void web_serve(SOCKET s)
 			break;
 		got += n;
 		buf[got] = 0;
+		if (*buf < 'A' || *buf > 'Z') {
+			/* https: dong ngay de trinh duyet quay ve http, khong bat nguoi dung cho */
+			if (*buf == 0x16)
+				web_note(ip, seen_tls);
+			goto done;
+		}
 		if (!body) {
 			char *end = strstr(buf, "\r\n\r\n");
 			if (!end)
@@ -123,13 +227,21 @@ static void web_serve(SOCKET s)
 		goto done;
 	buf[body + want] = 0;
 
-	if (strncmp(buf, "GET / ", 6) == 0) {
-		web_reply(s, "200 OK", "text/html", web_page, sizeof(web_page) - 1);
+	const bool peek = strncmp(buf, "HEAD /", 6) == 0;
+	const char *path = buf + (peek ? 6 : 5);
+	const size_t name = strcspn(path, "? ");
+	const char *refused;
+	/* "/" hoac "/MA" (ke ca ma kieu cu); ung dung quet ma hay noi them "?..." vao sau */
+	if ((peek || strncmp(buf, "GET /", 5) == 0) &&
+	    name <= 16 && strspn(path, WEB_LETTERS) == name) {
+		if (!peek)
+			web_note(ip, seen_page);
+		web_reply(s, "200 OK", "text/html", web_page, peek ? 0 : sizeof(web_page) - 1);
 	} else if (strncmp(buf, "GET /api/state ", 15) != 0 && strncmp(buf, "POST /api/do ", 13) != 0) {
 		web_error(s, "404 Not Found");
-	} else if (!web_key_ok(buf)) {
+	} else if ((refused = web_refuse(buf, ip)) != NULL) {
 		Sleep(300); /* doan mo ma thi cham lai */
-		web_error(s, "403 Forbidden");
+		web_error(s, refused);
 	} else if (*buf == 'G') {
 		EnterCriticalSection(&web.lock);
 		web.asked = GetTickCount64();
@@ -151,7 +263,7 @@ done:
 static DWORD WINAPI web_client_main(void *param)
 {
 	struct web_client *c = param;
-	web_serve(c->s);
+	web_serve(c->s, c->ip);
 	EnterCriticalSection(&web.lock);
 	closesocket(c->s);
 	c->s = INVALID_SOCKET;
@@ -184,6 +296,10 @@ static DWORD WINAPI web_accept_main(void *unused)
 		setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&limit, sizeof(limit));
 		setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char *)&limit, sizeof(limit));
 
+		char ip[16] = "";
+		inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
+		if (!web_local_peer(&from))
+			web_note(ip, seen_far);
 		struct web_client *free_one = NULL;
 		EnterCriticalSection(&web.lock);
 		for (int i = 0; i < WEB_CLIENTS && !free_one; i++)
@@ -192,6 +308,7 @@ static DWORD WINAPI web_accept_main(void *unused)
 		if (free_one && web_local_peer(&from) && !web.stop) {
 			free_one->busy = true;
 			free_one->s = s;
+			memcpy(free_one->ip, ip, sizeof(ip));
 		} else {
 			free_one = NULL;
 		}
@@ -221,16 +338,20 @@ static DWORD WINAPI web_accept_main(void *unused)
 
 static void web_new_key(void)
 {
-	static const char letters[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; /* 32 chu, bo I O 0 1 de khoi doc nham */
 	for (int i = 0; i < WEB_KEY; i++) {
 		unsigned int v = 0;
 		if (rand_s(&v) != 0) {
 			web.key[0] = 0;
 			return;
 		}
-		web.key[i] = letters[v % 32];
+		web.key[i] = (char)('0' + v % 10);
 	}
 	web.key[WEB_KEY] = 0;
+	EnterCriticalSection(&web.lock);
+	memset(web.phone, 0, sizeof(web.phone));
+	web.wrong = 0;
+	web.locked_until = 0;
+	LeaveCriticalSection(&web.lock);
 }
 
 /* Luu rieng ngoai bo scene: doi bo scene khong phai quet lai ma */
@@ -249,6 +370,7 @@ static void web_save(void)
 	obs_data_t *d = obs_data_create();
 	obs_data_set_bool(d, "on", web.on);
 	obs_data_set_int(d, "port", web.port);
+	obs_data_set_int(d, "max", web.max);
 	obs_data_set_string(d, "key", web.key);
 	if (path)
 		obs_data_save_json(d, path);
@@ -334,13 +456,20 @@ static void web_load(void)
 	obs_data_t *d = path ? obs_data_create_from_json_file(path) : NULL;
 	bfree(path);
 	const char *key = d ? obs_data_get_string(d, "key") : "";
-	if (strlen(key) == WEB_KEY)
+	const int max = d ? (int)obs_data_get_int(d, "max") : 0;
+	web.max = max >= 1 && max <= WEB_MAX ? max : 1;
+	if (strlen(key) == WEB_KEY && strspn(key, "0123456789") == WEB_KEY)
 		memcpy(web.key, key, WEB_KEY + 1);
 	web.port = d ? (int)obs_data_get_int(d, "port") : 0;
 	if (web.port < 1024 || web.port > 65535)
 		web.port = 0;
-	if (d && obs_data_get_bool(d, "on") && !web_start())
-		warn("Không mở được cổng cho điện thoại.");
+	if (d && obs_data_get_bool(d, "on")) {
+		const bool fresh = !*web.key; /* ma kieu cu 16 chu: thay bang ma 6 so */
+		if (!web_start())
+			warn("Không mở được cổng cho điện thoại.");
+		else if (fresh)
+			web_save();
+	}
 	obs_data_release(d);
 }
 
@@ -351,6 +480,18 @@ static void web_unload(void)
 	web.state = NULL;
 	WSACleanup();
 	DeleteCriticalSection(&web.lock);
+}
+
+static void web_set_max(int max)
+{
+	if (max < 1 || max > WEB_MAX || max == web.max)
+		return;
+	EnterCriticalSection(&web.lock);
+	web.max = max;
+	for (int i = max; i < WEB_MAX; i++)
+		web.phone[i].at = 0;
+	LeaveCriticalSection(&web.lock);
+	web_save();
 }
 
 /* Goi moi khung hinh: chi soan trang thai khi co dien thoai dang hoi */

@@ -12,12 +12,12 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("AOE Multiview cho OBS Studio")]
 [assembly: AssemblyProduct("AOE Multiview")]
-[assembly: AssemblyVersion("1.9.0.0")]
-[assembly: AssemblyFileVersion("1.9.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 static class Program
 {
-    public const string Version = "1.9.0";
+    public const string Version = "1.0";
     const string Id = "aoe-multiview";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Id;
     static readonly Version MinObs = new Version(33, 0);
@@ -47,7 +47,6 @@ static class Program
         {
             try
             {
-                if (!customRoot && ObsRunning()) return 2;
                 if (uninstall) Uninstall(); else Install();
                 return 0;
             }
@@ -104,6 +103,30 @@ static class Program
             return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
+    /// Go file plugin cu ra khoi cho. OBS dang mo thi Windows khong cho xoa DLL nhung van cho doi ten / doi cho:
+    /// OBS chay tiep voi ban cu toi khi khoi dong lai. Tra ve cho moi cua file, null neu da xoa han.
+    static string Park(string file)
+    {
+        foreach (string place in new[] { Path.GetDirectoryName(file), Path.GetTempPath() })
+            foreach (string left in Directory.GetFiles(place, Path.GetFileName(file) + ".*.old"))
+                try { File.Delete(left); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (!File.Exists(file)) return null;
+        try { File.Delete(file); return null; }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        string name = "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".old", temp = Path.GetTempPath();
+        if (string.Equals(Path.GetPathRoot(Path.GetFullPath(temp)), Path.GetPathRoot(Path.GetFullPath(file)), StringComparison.OrdinalIgnoreCase))
+        {
+            // cung o dia: dua vao thu muc tam, lan cai sau se xoa
+            string away = Path.Combine(temp, Path.GetFileName(file) + name);
+            try { File.Move(file, away); return away; }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        File.Move(file, file + name); // khong co duoi .dll nen OBS khong nap; lan cai sau se xoa
+        return file + name;
+    }
+
     public static void Install()
     {
         Directory.CreateDirectory(BinDir);
@@ -114,8 +137,13 @@ static class Program
         using (Stream src = Assembly.GetExecutingAssembly().GetManifestResourceStream("plugin.dll"))
         using (FileStream dst = File.Create(temp))
             src.CopyTo(dst);
-        if (File.Exists(Dll)) File.Delete(Dll);
-        File.Move(temp, Dll);
+        string old = Park(Dll);
+        try { File.Move(temp, Dll); }
+        catch (Exception)
+        {
+            if (old != null) File.Move(old, Dll);
+            throw;
+        }
 
         string self = Assembly.GetExecutingAssembly().Location;
         if (!string.Equals(self, Uninstaller, StringComparison.OrdinalIgnoreCase)) File.Copy(self, Uninstaller, true);
@@ -138,7 +166,7 @@ static class Program
 
     public static void Uninstall()
     {
-        if (File.Exists(Dll)) File.Delete(Dll);
+        if (File.Exists(Dll)) Park(Dll);
         if (!customRoot)
         {
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
@@ -282,7 +310,6 @@ class MainForm : Form
     {
         if (finished)
         {
-            OpenObs();
             Close();
             return;
         }
@@ -297,11 +324,6 @@ class MainForm : Form
 
     void Work(bool uninstall)
     {
-        while (Program.ObsRunning())
-        {
-            if (MessageBox.Show(this, "OBS đang mở. Hãy đóng OBS rồi bấm Retry.", Text,
-                MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) == DialogResult.Cancel) return;
-        }
         Cursor = Cursors.WaitCursor;
         try
         {
@@ -320,27 +342,17 @@ class MainForm : Form
         finally { Cursor = Cursors.Default; }
 
         finished = true;
-        second.Text = "Đóng";
+        main.Text = "Đóng";
+        second.Visible = false;
+        bool open = Program.ObsRunning();
         status.ForeColor = Text1;
         if (uninstall)
         {
-            status.Text = "Đã gỡ plugin khỏi OBS.";
-            main.Visible = false;
+            status.Text = "Đã gỡ plugin khỏi OBS." + (open ? "\nOBS đang mở, plugin sẽ mất hẳn ở lần mở sau." : "");
             return;
         }
-        status.Text = "Đã cài xong. Trong OBS:\n" +
+        status.Text = (open ? "Đã cài xong. OBS đang mở: tắt rồi mở lại OBS để nhận bản này.\n" : "Đã cài xong. Trong OBS:\n") +
             "1. Settings > Hotkeys, tìm chữ AOE để gán phím\n" +
             "2. Tools > AOE Multiview để xem người chơi được nhận diện và chỉnh hiệu ứng";
-        main.Text = "Mở OBS";
-    }
-
-    static void OpenObs()
-    {
-        string exe = Program.FindObs();
-        if (exe == null) return;
-        ProcessStartInfo psi = new ProcessStartInfo(exe);
-        psi.WorkingDirectory = Path.GetDirectoryName(exe); // OBS can dung thu muc lam viec
-        psi.UseShellExecute = true;
-        Process.Start(psi).Dispose();
     }
 }

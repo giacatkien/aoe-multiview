@@ -1,19 +1,19 @@
 #!/bin/bash
-# Bien dich man-doc-916.dll. Cach dung: bash man-doc/src/build.sh [thu-muc-xuat] [co them, vi du -DMD_TEST]
+# Bien dich man-doc-916.dll. Cach dung: bash obs/man-doc/build.sh [thu-muc-xuat] [co them, vi du -DMD_TEST]
 set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -W)"
-OUT="${1:-$ROOT/_build/out-man-doc}"; shift || true
+OUT="${1:-$ROOT/_build/out-obs-man-doc}"; shift || true
 TOOLS="${AOE_TOOLS:-$ROOT/_build}" # noi chua zig/ va cache/; dat tren SSD thi nhanh hon nhieu
 ZIG="$(ls -d "$TOOLS"/zig/*/ | head -1)zig.exe"
 SRC="$(ls -d "$ROOT"/_build/obs-src/*/ | head -1)"
-LIB="$ROOT/_build/lib-man-doc"; INC="$ROOT/_build/include"
+LIB="$ROOT/_build/lib-obs-man-doc"; INC="$ROOT/_build/include"
 mkdir -p "$OUT" "$LIB" "$INC"
 export ZIG_GLOBAL_CACHE_DIR="$TOOLS/cache" ZIG_LOCAL_CACHE_DIR="$TOOLS/cache"
 printf '#pragma once\n#define OBS_RELEASE_CANDIDATE 0\n#define OBS_BETA 0\n' > "$INC/obsconfig.h"
 
 FLAGS=(-target x86_64-windows-gnu -std=gnu17 -O2 -Wall -Wextra -Wno-unused-parameter
-  -DMD_VERSION='"1.3.1"' -I "$INC" -I "${SRC}libobs" -I "${SRC}frontend/api")
-"$ZIG" cc "${FLAGS[@]}" "$@" -c "$ROOT/man-doc/src/man-doc.c" -o "$OUT/man-doc-916.o"
+  -DMD_VERSION='"1.0"' -I "$INC" -I "${SRC}libobs" -I "${SRC}frontend/api")
+"$ZIG" cc "${FLAGS[@]}" "$@" -c "$ROOT/obs/man-doc/man-doc.c" -o "$OUT/man-doc-916.o"
 
 # Thu vien nhap: chi gom cac ham plugin thuc su goi, doc tu file .o
 python -X utf8 - "$OUT/man-doc-916.o" "$LIB" <<'E'

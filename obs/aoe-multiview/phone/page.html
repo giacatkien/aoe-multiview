@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<!-- Phông: Oswald (Copyright 2016 The Oswald Project Authors), Space Grotesk (Copyright 2020 The Space Grotesk Project Authors),
+     bản rút gọn, giấy phép SIL Open Font License 1.1: https://scripts.sil.org/OFL -->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0e1015">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AOE Multiview</title>
+<style>
+@font-face{font-family:Head;src:url(data:font/ttf;base64,@OSWALD@)}
+@font-face{font-family:Body;src:url(data:font/ttf;base64,@GROTESK@)}
+/* Màu lấy từ AOE Observer Pro, giao diện hổ phách */
+:root{--neon:#e9b45c;--deep:#c8923f;--ink:#0e1015;--panel:#12141b;--quiet:#a9b0be;--green:#93d3a8;--red:#ec8490;--spectrum:#e9b45c,#e3a27c,#d690b4,#a99ae0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--ink);color:#fff;font:15px/1.4 Body,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation;overscroll-behavior:none;overflow:hidden}
+body::before{content:"";position:fixed;inset:0;background:linear-gradient(#0e1015b8,#0e101566 22%,#0e1015a6 60%,#0e1015e6),radial-gradient(90% 60% at 100% 100%,#8e6ce059,#8e6ce000),url(data:image/webp;base64,@CANH@) 62% 50%/cover}
+main{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px)}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+header{display:flex;align-items:center;gap:12px}
+/* Ô cắt góc trên trái và dưới phải */
+.cut{--c:12px;clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+.logo{--c:9px;width:38px;height:38px;padding:8px;background:linear-gradient(135deg,#35d6ff,#2756e8);flex:none}
+h1{margin:0;font:24px/1.3 Head,sans-serif;background:linear-gradient(90deg,var(--spectrum));-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
+#state{margin-left:auto;display:flex;align-items:center;gap:8px;color:#fff;font-size:14px;white-space:nowrap;text-shadow:0 1px 3px #000}
+#state::before{content:"";width:9px;height:9px;transform:rotate(45deg);background:var(--quiet)}
+.live #state::before{background:var(--green)}.off #state::before,.nokey #state::before{background:var(--red)}
+#deck,#pick{flex:1;min-height:0;display:grid;gap:12px}
+#deck{grid-template:5fr 5fr 3fr/1fr 1fr}#mv,#tab{grid-column:1/3}
+#pick{grid-template:auto 1fr 1fr/1fr 1fr}[hidden]{display:none!important}
+button{appearance:none;position:relative;min-width:0;min-height:0;margin:0;padding:0;border:0;background:none;color:#fff;font:inherit;transition:transform .09s}
+button:active{transform:scale(.975)}
+button:focus{outline:0}button:focus-visible{outline:2px dashed #fff;outline-offset:3px}
+.edge,.plate{--c:30px;position:absolute;inset:0}
+.edge{background:linear-gradient(110deg,var(--spectrum))}
+.plate{--c:29px;inset:2px;background:linear-gradient(#1e222cd1,#12141bdb);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(4px,1.4vh,12px);padding:12px;text-align:center}
+.plate svg{width:clamp(48px,min(12vh,24vw),104px);color:var(--neon)}
+b{font:clamp(34px,min(12.5vw,8vh),68px)/1.2 Head,sans-serif;letter-spacing:.01em}
+#mv b{background:linear-gradient(90deg,var(--spectrum));-webkit-background-clip:text;background-clip:text;color:transparent}
+small{font-size:15px;line-height:1.25;color:var(--quiet)}
+.mini .edge,.tile .edge{--c:20px}.mini .plate,.tile .plate{--c:19px;padding:8px;gap:clamp(2px,.8vh,8px)}
+.mini svg{width:clamp(30px,min(6.5vh,13vw),60px)}.mini b{font-size:clamp(20px,min(6vw,3.6vh),32px)}.mini small,.tile small{font-size:14px}
+.tile svg{width:clamp(56px,min(16vh,30vw),150px)}.tile b{font-size:clamp(18px,min(5.4vw,3.6vh),30px)}
+.mini .edge,.tile .edge{background:#e9b45c6e}
+svg .main{fill:currentColor;fill-opacity:.55}
+.tile.on .edge,#save:enabled .edge{background:#ffe2ab}
+.tile.on .plate,#save:enabled .plate{background:linear-gradient(#f0c070,var(--deep));color:#1c1306}
+.tile.on svg,#save:enabled svg{color:#1c1306}.tile.on small,#save:enabled small{color:#3a2609}
+#save:disabled b,#save:disabled svg{color:#7d8595}#save:disabled .edge{background:#ffffff2e}#lay:disabled{opacity:.5}
+#pick header{grid-column:1/-1}#pick h2{margin:0;font:22px/1.3 Head,sans-serif}
+#close{margin-left:auto;width:96px;height:42px}#close .edge{--c:10px;background:#e9b45c6e}#close .plate{--c:9px;padding:0}#close b{font-size:17px}
+#mv.on .edge{background:#ffe2ab}
+#mv.on .plate{background:linear-gradient(#f0c070,var(--deep));color:#1c1306}
+#mv.on b{background:none;color:#1c1306}#mv.on svg{color:#1c1306}#mv.on small{color:#3a2609}
+#tab .edge{background:linear-gradient(110deg,#a99ae0,#e29bc6)}
+#tab .plate{background:linear-gradient(110deg,#6d55b8,#a8508c)}
+#tab svg{color:#fff}#tab small{color:#f3e6ff}
+#tab:disabled .edge{background:#ffffff2e}
+#tab:disabled .plate{background:#12141bc2}
+#tab:disabled b,#tab:disabled svg{color:#7d8595}#tab:disabled small{color:var(--quiet)}
+#mv:disabled{opacity:.5}button:disabled:active{transform:none}
+#pair{display:none;margin:auto;position:relative;max-width:420px;width:100%;min-height:210px}
+#pair .plate{position:relative;inset:auto;margin:2px;min-height:206px;padding:28px 24px}
+#pair b{font-size:28px}#pair small{font-size:16px;color:#dfe3ea}
+#pair form{display:flex;gap:8px;width:100%;margin-top:10px}
+#code{flex:1;min-width:0;height:56px;padding:0 10px;border:1px solid #e9b45c6e;border-radius:0;background:#0e1015;color:#fff;font:28px Head,sans-serif;text-align:center;letter-spacing:.22em;-webkit-user-select:text;user-select:text}#code:focus{outline:2px solid var(--neon)}
+#pair button{width:76px;height:56px;background:linear-gradient(#f0c070,var(--deep));color:#1c1306;font:18px Head,sans-serif}
+.full #form{display:none!important}.full #state::before{background:var(--neon)}
+.nokey #deck,.nokey #pick,.full #deck,.full #pick{display:none}.full #pair{display:block}.nokey #pair{display:block}
+@media(orientation:landscape){#deck{grid-template:1fr 1fr/5fr 5fr 3fr}#mv,#tab{grid-column:auto;grid-row:1/3}#pick{grid-template:auto 1fr/repeat(4,1fr)}#pick.three{grid-template-columns:repeat(3,1fr)}.tile svg{width:clamp(56px,min(26vh,16vw),150px)}.tile b,.mini b{font-size:clamp(18px,min(2.8vw,7vh),30px)}.mini svg{width:clamp(28px,11vh,60px)}main{padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}.plate svg{width:clamp(44px,20vh,104px)}b{font-size:clamp(30px,min(6vw,13vh),68px)}main{gap:10px}}
+@media(orientation:landscape) and (max-height:330px){.plate small{display:none}#pair small{display:block;font-size:14px}.logo{width:30px;height:30px;padding:6px}h1{font-size:19px}}
+@media(max-width:359px){h1{font-size:19px}header{gap:8px}#state{font-size:13px;gap:6px}.logo{width:32px;height:32px;padding:7px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo cut"><svg viewBox="0 0 22 22"><path d="M2 3h18v10H2zM2 18.5h4M9 18.5h4M16 18.5h4"/></svg></div><h1>AOE MULTIVIEW</h1><div id="state" role="status">Đang nối…</div></header>
+<div id="deck">
+<button type="button" id="mv" disabled><span class="edge cut"></span><span class="plate cut"><svg viewBox="0 0 48 36" aria-hidden="true"><path d="M2 2h30v20H2zM36 2h10v8H36zM36 14h10v8H36zM2 26h12v8H2zM18 26h12v8H18zM34 26h12v8H34z"/></svg><b>MULTIVIEW</b><small id="mvsub">Bấm để vào nhiều màn</small></span></button>
+<button type="button" id="tab" disabled><span class="edge cut"></span><span class="plate cut"><svg viewBox="0 0 48 36" aria-hidden="true"><path d="M2 8h26v18H2zM34 13h12v9H34zM15 2h25v6M36 5l4 4 4-4M40 33H15v-4M19 31l-4-4-4 4"/></svg><b>TAB</b><small id="tabsub">Dùng được khi đang ở nhiều màn</small></span></button>
+<button type="button" id="lay" class="mini" disabled><span class="edge cut"></span><span class="plate cut"><svg id="layicon" viewBox="0 0 48 32" aria-hidden="true"></svg><b>BỐ CỤC</b><small id="laysub">Phụ bên phải</small></span></button>
+<button type="button" id="save" class="mini" disabled><span class="edge cut"></span><span class="plate cut"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M11 3h20l6 6v20H11zM17 3v8h12V3M17 29V18h14v11"/></svg><b>LƯU</b><small id="savesub">Đã lưu</small></span></button>
+</div>
+<div id="pick" hidden></div>
+<div id="pair"><span class="edge cut"></span><div class="plate cut"><b id="ask">NHẬP MÃ 6 SỐ</b><small id="why">Xem mã trong OBS: Tools &gt; AOE Multiview, phần cuối bảng.</small><form id="form"><input id="code" aria-label="Mã kết nối" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="000000" maxlength="7" autocomplete="off" spellcheck="false"><button>NỐI</button></form></div></div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const KINDS={right:['PHỤ BÊN PHẢI','Phụ bên phải','<path class="main" d="M2 2h31v18H2z"/><path d="M37 2h9v7h-9zM37 13h9v7h-9zM2 24h12v6H2zM18 24h12v6H18zM34 24h12v6H34z"/>'],
+left:['PHỤ BÊN TRÁI','Phụ bên trái','<path class="main" d="M15 2h31v18H15z"/><path d="M2 2h9v7H2zM2 13h9v7H2zM2 24h12v6H2zM18 24h12v6H18zM34 24h12v6H34z"/>'],
+even:['CÂN BẰNG','Cân bằng','<path class="main" d="M2 2h20v13H2zM26 2h20v13H26z"/><path d="M4 20h16v10H4zM28 20h16v10H28z"/>'],
+custom:['BỐ CỤC RIÊNG','Bố cục riêng','<path class="main" d="M2 7h26v17H2z"/><path d="M32 2h14v9H32zM32 15h14v6H32zM34 25h12v5H34z"/>']};
+const good=k=>/^[0-9]{6}$/.test(k);
+const given=()=>[location.pathname.slice(1),location.hash.slice(1)].find(good)||'';
+const store=(k,v)=>{try{return v===undefined?localStorage.getItem(k)||'':localStorage.setItem(k,v)}catch(e){return ''}};
+/* Tên ngẫu nhiên của điện thoại này, để OBS đếm đúng số máy đang nối */
+let me=store('aoe-phone');
+if(!me){me=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');store('aoe-phone',me)}
+/* Mã trong địa chỉ có thể đã cũ (lối tắt ngoài màn hình chính): sai thì thử mã đã nhập lần trước */
+let key=given()||store('aoe-key'),spare=store('aoe-key'),typed=false,inside=null,misses=0,timer,now={},kinds='';
+function say(cls,text){document.body.className=cls;$('state').textContent=text}
+async function call(path,body){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+  try{
+    const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Key':key,'X-Phone':me},body:body&&JSON.stringify(body),signal:c.signal,cache:'no-store'});
+    if(r.status===403||r.status===429||r.status===409)throw r.status;
+    return await r.json();
+  }finally{clearTimeout(t)}
+}
+function draw(){
+  const off=inside===null;
+  $('mv').disabled=off;$('mv').className=inside?'on':'';$('mv').setAttribute('aria-pressed',!!inside);
+  $('mvsub').textContent=inside?'Bấm để thu về một màn':'Bấm để vào nhiều màn';
+  $('tab').disabled=!inside;
+  $('tabsub').textContent=inside?'Đổi màn phụ thành màn chính':'Dùng được khi đang ở nhiều màn';
+  const k=KINDS[now.layout]?now.layout:'right',dirty=!off&&k!==now.saved;
+  $('lay').disabled=off;$('layicon').innerHTML=KINDS[k][2];$('laysub').textContent=KINDS[k][1];
+  $('save').disabled=!dirty;$('savesub').textContent=dirty?'Đặt làm mặc định':'Đã lưu';
+  const list=Object.keys(KINDS).filter(x=>x!=='custom'||now.custom).join();
+  if(list!==kinds){
+    kinds=list;const p=$('pick');p.className=list.split(',').length<4?'three':'';
+    p.innerHTML='<header><h2>CHỌN BỐ CỤC</h2><button type="button" id="close"><span class="edge cut"></span><span class="plate cut"><b>ĐÓNG</b></span></button></header>'+list.split(',').map(x=>`<button type="button" class="tile" data-k="${x}"><span class="edge cut"></span><span class="plate cut"><svg viewBox="0 0 48 32" aria-hidden="true">${KINDS[x][2]}</svg><b>${KINDS[x][0]}</b></span></button>`).join('');
+  }
+  for(const t of document.querySelectorAll('.tile')){t.classList.toggle('on',t.dataset.k===k);t.setAttribute('aria-pressed',t.dataset.k===k)}
+  if(off)show(false);
+}
+function show(open){$('pick').hidden=!open;$('deck').hidden=open}
+async function act(a,v){
+  if(navigator.vibrate)navigator.vibrate(15);
+  try{await call('/api/do',{a,v});clearTimeout(timer);timer=setTimeout(poll,120)}catch(e){}
+}
+$('mv').onclick=()=>act('toggle');$('tab').onclick=()=>act('next');
+$('lay').onclick=()=>show(true);$('save').onclick=()=>act('save');
+$('pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k){now.layout=b.dataset.k;draw();act('layout',b.dataset.k)}show(false)};
+$('code').oninput=()=>{const k=$('code').value.replace(/\D/g,'');if(good(k))use(k)};
+$('form').onsubmit=e=>{e.preventDefault();const k=$('code').value.replace(/\D/g,'');if(good(k))use(k);else $('code').focus()};
+function use(k){key=k;spare='';typed=true;misses=0;$('code').blur();poll()}
+function ask(title,why,cls,word){$('ask').textContent=title;$('why').textContent=why;inside=null;draw();say(cls,word)}
+const WHERE='Xem mã trong OBS: Tools > AOE Multiview, phần cuối bảng.';
+/* Thôi hỏi máy chủ tới khi có mã mới, để không bị tính là nhập sai nhiều lần */
+function need(why){key='';$('code').value='';ask('NHẬP MÃ 6 SỐ',why,'nokey','Chưa ghép')}
+async function poll(){
+  clearTimeout(timer);
+  if(!key)return need(WHERE);
+  const used=key;
+  try{
+    const s=await call('/api/state');misses=0;
+    if(typed||store('aoe-key')!==used){store('aoe-key',used);typed=false}
+    if(s.ready){inside=s.inside;now=s}
+    say('live','Đã nối');draw();
+  }catch(e){
+    if(used!==key)return;
+    if(e===403){
+      if(spare&&spare!==key){key=spare;spare='';return poll()}
+      return need(typed?'Mã chưa đúng. '+WHERE:'Mã đã đổi. '+WHERE);
+    }
+    if(e===429)return need('Nhập sai nhiều lần nên tạm khóa. Chờ một phút rồi nhập lại.');
+    if(e===409)ask('ĐÃ ĐỦ ĐIỆN THOẠI','OBS đang nối với điện thoại khác. Đóng trang ở máy kia, chờ 10 giây, hoặc tăng số điện thoại trong OBS.','full','Đang chờ');
+    else if(++misses>1){inside=null;draw();say('off','Đang nối lại…')}
+  }
+  timer=setTimeout(poll,document.hidden?3000:700);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key)poll()});
+addEventListener('hashchange',()=>{const k=given();if(k)use(k)});
+poll();
+</script>
+</body>
+</html>

@@ -11,6 +11,9 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <windows.h>
+#define COBJMACROS
+#include <initguid.h>
+#include <wincodec.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,10 +59,11 @@ struct config {
 	bool audio_focus;     /* chi phat tieng man chinh khi o nhieu man */
 	char layout[16], entry[16], easing[16], game_fit[16], cam_fit[16];
 	float margin, gap, duration, stagger;
-	bool frame, backdrop; /* ve khung; nen mo tu man chinh */
+	bool frame, backdrop; /* ve khung; lap cho trong */
+	char back_art[16];    /* battle = tranh tran danh, blur = nen mo tu man chinh */
 	uint32_t color;       /* mau khung, ABGR */
 	char names[16];       /* top, bottom, none */
-	bool custom_fixed[MAXP + 1]; /* bo cuc rieng luu tu kieu can bang: moi nguoi mot cho co dinh */
+	bool custom_fixed[MAXP + 1]; /* bo cuc rieng luu tu kieu can bang: camera theo cho cua game */
 	bool has_custom[MAXP + 1][NSLOT];
 	struct box custom[MAXP + 1][NSLOT]; /* [so nguoi][vi tri], theo ti le canvas */
 };
@@ -76,7 +80,7 @@ struct player {
 };
 
 enum phase { PHASE_ENTER, PHASE_EXIT };
-enum request { REQ_TOGGLE, REQ_LAYOUT, REQ_NEXT, REQ_EVEN, REQ_LEFT };
+enum request { REQ_TOGGLE, REQ_LAYOUT, REQ_NEXT, REQ_EVEN, REQ_LEFT, REQ_PHONE, REQ_PICK };
 
 struct track {
 	bool used, hide_after;
@@ -156,6 +160,8 @@ static bool is(const char *a, const char *b)
 
 /* ------------------------------------------------------------------------ */
 /* Hinh hoc                                                                  */
+
+static char phone_layout[16]; /* bo cuc chon tren dien thoai ma chua luu, "" = theo thiet lap */
 
 static void force_layout(const char *layout)
 {
@@ -243,22 +249,27 @@ static void even_boxes(int n, struct box *out)
 	}
 }
 
-/* Moi nguoi mot cho co dinh theo thu tu danh sach, khong phu thuoc ai la man chinh */
+/* Kieu can bang: cac game bang nhau, camera nam theo cho cua game. TAB doi cho ca game lan camera, vi cac o
+ * bang nhau ma chi doi tieng thi nhin nhu bam khong an. */
 static bool fixed_places(int n)
 {
 	return n >= 2 && (is(cfg.layout, "even") || (is(cfg.layout, "custom") && cfg.custom_fixed[n]));
 }
 
-/* Nguoi choi nam o vi tri thu i cua bo cuc */
-static int player_at(int i)
+/* Thu tu dat camera: kieu can bang thi theo thu tu game, cac kieu khac thi theo danh sach nguoi choi */
+static void cam_order(int out[MAXP])
 {
-	if (!fixed_places(order_count))
-		return order[i];
-	for (int p = 0; p < MAXP; p++)
-		for (int k = 0; k < order_count; k++)
-			if (order[k] == p && i-- == 0)
-				return p;
-	return order[0];
+	int n = 0;
+	if (fixed_places(order_count))
+		for (int i = 0; i < order_count; i++)
+			out[n++] = order[i];
+	for (int p = 0; p < MAXP; p++) {
+		bool had = false;
+		for (int i = 0; i < n; i++)
+			had |= out[i] == p;
+		if (!had)
+			out[n++] = p;
+	}
 }
 
 /* Khung theo VI TRI cho che do n nguoi: [0] man chinh, [1..n-1] man phu, [n..2n-1] camera.
@@ -1242,12 +1253,14 @@ static void home_boxes(bool shown[NSLOT], struct box home[NSLOT])
 		return;
 	layout_boxes(n, by_pos);
 	for (int i = 0; i < n; i++) {
-		const int p = player_at(i);
+		const int p = order[i];
 		shown[p] = true;
 		home[p] = dress(p, by_pos[i]);
 	}
-	int c = n;
-	for (int p = 0; p < MAXP; p++) {
+	int c = n, cams[MAXP];
+	cam_order(cams);
+	for (int i = 0; i < MAXP; i++) {
+		const int p = cams[i];
 		if (cam_on[p]) {
 			shown[MAXP + p] = true;
 			home[MAXP + p] = by_pos[c++];
@@ -1312,6 +1325,7 @@ static struct view_plan {
 	bool hold;                      /* dang an ten: sap vao, hoac man chinh dang phong to */
 	bool names, names_low;
 	bool mark;                      /* kieu can bang: to dam ten nguoi dang co tieng */
+	bool battle;                    /* lap cho trong bang tranh tran danh */
 	struct vec4 color;
 	obs_weak_source_t *picture;     /* hinh man chinh, de lam nen mo */
 } plan;
@@ -1320,11 +1334,12 @@ static struct {
 	bool cell[NSLOT], solid[NSLOT]; /* solid: co nguon that nen che duoc o ben duoi */
 	struct box box[NSLOT];
 	int rank[NSLOT], main;
-	bool names, names_low, mark;
+	bool names, names_low, mark, battle;
 	struct box bay[MAX_BAYS], blank[MAX_BLANKS];
 	int bays, blanks;
 	struct vec4 color;
 	float alpha; /* ten hien dan */
+	float open;  /* 1 = bo cuc khong co ngan khung, tranh nen lo ra nhieu nen can sang hon */
 	float still; /* thu dung yen mot cho (ngan khung, o khong co nguon): doi man chinh thu gon xong */
 	obs_weak_source_t *picture;
 } view;
@@ -1348,6 +1363,7 @@ static struct {
 	int w[NLABEL], h[NLABEL];
 	uint32_t version[NLABEL];
 	gs_texrender_t *blur[BLUR_STEPS];
+	gs_texture_t *battle;
 	bool failed;
 } gpu;
 
@@ -1360,7 +1376,9 @@ static const char *const text_effect =
 	"VertData VSText(VertData v_in) { VertData o; o.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);"
 	" o.uv = v_in.uv; return o; }\n"
 	"float4 PSText(VertData v_in) : TARGET { return float4(tint.rgb, tint.a * image.Sample(smooth, v_in.uv).x); }\n"
-	"technique Draw { pass { vertex_shader = VSText(v_in); pixel_shader = PSText(v_in); } }\n";
+	"float4 PSPicture(VertData v_in) : TARGET { return float4(tint.rgb * image.Sample(smooth, v_in.uv).rgb, tint.a); }\n"
+	"technique Draw { pass { vertex_shader = VSText(v_in); pixel_shader = PSText(v_in); } }\n"
+	"technique Picture { pass { vertex_shader = VSText(v_in); pixel_shader = PSPicture(v_in); } }\n";
 
 static void set_label(int i, const char *text, int px)
 {
@@ -1540,11 +1558,14 @@ static void update_view(void)
 	stack_rank(&stacked, next.rank);
 	next.main = order[0];
 	find_bays(&next);
+	next.battle = cfg.backdrop && is(cfg.back_art, "battle");
+	if (next.battle && !any_camera()) /* khong co hang camera thi de mot buc lien ca man */
+		next.bays = next.blanks = 0;
 	next.names = !is(cfg.names, "none");
 	next.names_low = is(cfg.names, "bottom");
 	next.mark = cfg.audio_focus && fixed_places(order_count);
 	vec4_from_rgba(&next.color, cfg.color);
-	if (*players[order[0]].media) {
+	if (*players[order[0]].media && !next.battle) {
 		obs_source_t *src = obs_get_source_by_name(players[order[0]].media);
 		if (src && !obs_group_or_scene_from_source(src))
 			next.picture = obs_source_get_weak_source(src);
@@ -1611,6 +1632,7 @@ static int tick_view(float dt, obs_sceneitem_t *dead[NSLOT])
 	view.names = plan.names;
 	view.names_low = plan.names_low;
 	view.mark = plan.mark;
+	view.battle = plan.battle;
 	view.color = plan.color;
 
 	const bool show = !plan.hold && !leaving && (!anim.active || anim.time > anim.duration * 0.5f);
@@ -1626,6 +1648,7 @@ static int tick_view(float dt, obs_sceneitem_t *dead[NSLOT])
 		view.alpha = view.still = 0;
 	view.alpha = fade(view.alpha, show, dt);
 	view.still = fade(view.still, show && clear, dt);
+	view.open = fade(view.open, !view.bays, dt);
 
 	if (view.picture != plan.picture) {
 		obs_weak_source_release(view.picture);
@@ -1754,7 +1777,8 @@ static void draw_tag(int slot, float u, float alpha)
 /* Ngan khung nam duoi cac o: chi to phan khong bi o nao che */
 static void draw_bay(const struct box *r, float u, float alpha)
 {
-	fill_uncovered(*r, 0, 0, &night, 0.5f * alpha);
+	if (!view.battle) /* tranh tran danh da nam san o lop nen */
+		fill_uncovered(*r, 0, 0, &night, 0.5f * alpha);
 	draw_border(r, 0, u, alpha);
 }
 
@@ -1796,6 +1820,90 @@ static void prepare_gpu(void)
 	LeaveCriticalSection(&lock);
 }
 
+/* Tranh tran danh: mot buc, moi cho trong cat lay mot goc hop voi hinh dang cua no */
+static const unsigned char battle_jpg[] = {
+#embed "hinh/tran-danh.jpg"
+};
+
+/* Giai nen bang WIC co san trong Windows; goi trong ngu canh do hoa */
+static gs_texture_t *load_battle(void)
+{
+	const bool com = SUCCEEDED(CoInitializeEx(NULL, COINIT_MULTITHREADED));
+	IWICImagingFactory *f = NULL;
+	IWICStream *stream = NULL;
+	IWICBitmapDecoder *decoder = NULL;
+	IWICBitmapFrameDecode *frame = NULL;
+	IWICFormatConverter *image = NULL;
+	gs_texture_t *tex = NULL;
+	UINT w = 0, h = 0;
+	if (SUCCEEDED(CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory,
+				       (void **)&f)) &&
+	    SUCCEEDED(IWICImagingFactory_CreateStream(f, &stream)) &&
+	    SUCCEEDED(IWICStream_InitializeFromMemory(stream, (BYTE *)battle_jpg, sizeof(battle_jpg))) &&
+	    SUCCEEDED(IWICImagingFactory_CreateDecoderFromStream(f, (IStream *)stream, NULL,
+								 WICDecodeMetadataCacheOnDemand, &decoder)) &&
+	    SUCCEEDED(IWICBitmapDecoder_GetFrame(decoder, 0, &frame)) &&
+	    SUCCEEDED(IWICImagingFactory_CreateFormatConverter(f, &image)) &&
+	    SUCCEEDED(IWICFormatConverter_Initialize(image, (IWICBitmapSource *)frame, &GUID_WICPixelFormat32bppBGRA,
+						     WICBitmapDitherTypeNone, NULL, 0, WICBitmapPaletteTypeCustom)) &&
+	    SUCCEEDED(IWICFormatConverter_GetSize(image, &w, &h)) && w && h) {
+		uint8_t *bits = bmalloc((size_t)w * h * 4);
+		const uint8_t *data = bits;
+		if (SUCCEEDED(IWICFormatConverter_CopyPixels(image, NULL, w * 4, w * h * 4, bits)))
+			tex = gs_texture_create(w, h, GS_BGRA, 1, &data, 0);
+		bfree(bits);
+	}
+	if (!tex)
+		warn("Không mở được tranh nền trận đánh");
+	if (image)
+		IWICFormatConverter_Release(image);
+	if (frame)
+		IWICBitmapFrameDecode_Release(frame);
+	if (decoder)
+		IWICBitmapDecoder_Release(decoder);
+	if (stream)
+		IWICStream_Release(stream);
+	if (f)
+		IWICImagingFactory_Release(f);
+	if (com)
+		CoUninitialize();
+	return tex;
+}
+
+/* Lap kin khung r bang tranh, giu ti le, lay diem (fx, fy) cua tranh lam tam */
+static void draw_battle(const struct box *r, float fx, float fy, float light, float alpha)
+{
+	if (!gpu.battle || !gpu.text || r->w < 1 || r->h < 1 || alpha <= 0)
+		return;
+	const float tw = (float)gs_texture_get_width(gpu.battle), th = (float)gs_texture_get_height(gpu.battle);
+	const float k = max(r->w / tw, r->h / th);
+	const float w = max(floorf(r->w / k), 1), h = max(floorf(r->h / k), 1);
+	const float x = min(max(fx * tw - w / 2, 0), tw - w), y = min(max(fy * th - h / 2, 0), th - h);
+	struct vec4 c;
+	vec4_set(&c, light, light, light, alpha);
+	gs_effect_set_vec4(gs_effect_get_param_by_name(gpu.text, "tint"), &c);
+	gs_effect_set_texture(gs_effect_get_param_by_name(gpu.text, "image"), gpu.battle);
+	gs_matrix_push();
+	gs_matrix_translate3f(r->x, r->y, 0);
+	gs_matrix_scale3f(r->w / w, r->h / h, 1);
+	while (gs_effect_loop(gpu.text, "Picture"))
+		gs_draw_sprite_subregion(gpu.battle, 0, (uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h);
+	gs_matrix_pop();
+}
+
+static void draw_battle_bay(const struct box *r, float W, float alpha)
+{
+	const float shape = r->w / r->h;
+	if (shape < 0.6f && r->x + r->w / 2 < W / 2)
+		draw_battle(r, 0.1f, 0.5f, 0.85f, alpha); /* tuong cuoi ngua va co */
+	else if (shape < 0.6f)
+		draw_battle(r, 0.845f, 0.5f, 0.85f, alpha); /* thap canh cong thanh */
+	else if (shape > 3)
+		draw_battle(r, 0.5f, 0.52f, 0.85f, alpha); /* toan canh tran danh */
+	else
+		draw_battle(r, 0.66f, 0.5f, 0.85f, alpha); /* cong thanh, voi chien */
+}
+
 static void begin_draw(void)
 {
 	gs_blend_state_push();
@@ -1814,7 +1922,7 @@ static void frame_render(void *data, gs_effect_t *effect)
 	begin_draw();
 	for (int i = 0; i < view.bays; i++)
 		draw_bay(&view.bay[i], u, view.still);
-	for (int i = 0; i < view.blanks; i++)
+	for (int i = 0; i < view.blanks && !view.battle; i++)
 		draw_ornament(&view.blank[i], u, view.still);
 	for (int i = 0; i < NSLOT; i++) {
 		const int s = view.rank[i];
@@ -1876,9 +1984,16 @@ static void back_render(void *data, gs_effect_t *effect)
 	UNUSED_PARAMETER(effect);
 	float W, H;
 	canvas_size(&W, &H);
-	gs_texture_t *tex = blurred_picture();
+	gs_texture_t *tex = view.battle ? NULL : blurred_picture();
+	prepare_gpu();
 	begin_draw();
 	fill(0, 0, W, H, &night, 1);
+	if (view.battle) {
+		const struct box all = make_box(0, 0, W, H);
+		draw_battle(&all, 0.6f, 0.5f, 0.3f + 0.35f * view.open, 1);
+		for (int i = 0; i < view.bays; i++)
+			draw_battle_bay(&view.bay[i], W, view.still);
+	}
 	if (tex) {
 		gs_effect_t *plain = obs_get_base_effect(OBS_EFFECT_DEFAULT);
 		gs_effect_set_texture(gs_effect_get_param_by_name(plain, "image"), tex);
@@ -1909,7 +2024,8 @@ static void *frame_create(obs_data_t *s, obs_source_t *source)
 {
 	UNUSED_PARAMETER(s);
 	obs_enter_graphics();
-	gpu.users++;
+	if (!gpu.users++)
+		gpu.battle = load_battle();
 	obs_leave_graphics();
 	return source;
 }
@@ -1920,6 +2036,7 @@ static void frame_destroy(void *data)
 	obs_enter_graphics();
 	if (--gpu.users == 0) {
 		gs_effect_destroy(gpu.text);
+		gs_texture_destroy(gpu.battle);
 		for (int i = 0; i < NLABEL; i++)
 			gs_texture_destroy(gpu.tex[i]);
 		for (int i = 0; i < BLUR_STEPS; i++)
@@ -2588,10 +2705,20 @@ static void handle_request(enum request req)
 		const int p = next_main();
 		if (p >= 0 && players[p].valid)
 			set_main(p);
+	} else if (req == REQ_PICK) {
+		/* dien thoai chon bo cuc: dang o nhieu man thi doi ngay, khong thi lan vao sau moi dung */
+		if (!is(now, cfg.scene) || (running && phase == PHASE_EXIT))
+			return;
+		if (!inside || order_count < 1)
+			adopt_scene();
+		if (order_count < 1 || is(phone_layout, cfg.layout))
+			return;
+		force_layout(phone_layout);
+		go_home();
 	} else if (*now) {
 		const char *layout = req == REQ_EVEN ? "even" : req == REQ_LEFT ? "left" : "";
 		if (!is(now, cfg.scene)) {
-			force_layout(layout);
+			force_layout(req == REQ_PHONE ? phone_layout : layout);
 			enter(now);
 			return;
 		}
@@ -2738,6 +2865,7 @@ static void read_config(obs_data_t *s)
 	cfg.audio_focus = obs_data_get_bool(s, "audio_focus");
 	cfg.frame = obs_data_get_bool(s, "frame");
 	cfg.backdrop = obs_data_get_bool(s, "backdrop");
+	snprintf(cfg.back_art, sizeof(cfg.back_art), "%s", obs_data_get_string(s, "back_art"));
 	cfg.color = (uint32_t)obs_data_get_int(s, "frame_color") | 0xFF000000;
 	snprintf(cfg.names, sizeof(cfg.names), "%s", obs_data_get_string(s, "names"));
 	snprintf(chosen_layout, sizeof(chosen_layout), "%s", obs_data_get_string(s, "layout"));
@@ -2801,6 +2929,7 @@ static void settings_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "audio_focus", true);
 	obs_data_set_default_bool(s, "frame", true);
 	obs_data_set_default_bool(s, "backdrop", true);
+	obs_data_set_default_string(s, "back_art", "battle");
 	obs_data_set_default_int(s, "frame_color", DEFAULT_COLOR);
 	obs_data_set_default_string(s, "names", "top");
 	obs_data_set_default_string(s, "layout", "right");
@@ -2918,7 +3047,7 @@ static bool on_layout_changed(void *priv, obs_properties_t *props, obs_property_
 	UNUSED_PARAMETER(priv);
 	UNUSED_PARAMETER(p);
 	if (!is(obs_data_get_string(s, "layout"), chosen_layout))
-		force_layout(""); /* nguoi dung vua chon bo cuc khac thi theo lua chon do */
+		*phone_layout = 0, force_layout(""); /* nguoi dung vua chon bo cuc khac thi theo lua chon do */
 	read_config(s);
 	show_layouts(props);
 	return true;
@@ -2973,9 +3102,10 @@ static bool on_save_layout(obs_properties_t *props, obs_property_t *p, void *dat
 	if (n >= 1 && !anim_running(NULL) && !expanded && get_targets(t)) {
 		struct item_list l;
 		list_items(obs_scene_from_source(t[0]), &l);
-		int cam_pos = n;
+		int cam_pos = n, cams[MAXP];
+		cam_order(cams);
 		for (int i = 0; i < n + MAXP; i++) {
-			const int slot = i < n ? player_at(i) : MAXP + (i - n);
+			const int slot = i < n ? order[i] : MAXP + cams[i - n];
 			if (!shown[slot])
 				continue;
 			const int pos = i < n ? i : cam_pos++;
@@ -2995,6 +3125,7 @@ static bool on_save_layout(obs_properties_t *props, obs_property_t *p, void *dat
 		snprintf(key, sizeof(key), "custom_fixed%d", n);
 		obs_data_set_bool(s, key, fixed);
 		obs_data_set_string(s, "layout", "custom");
+		*phone_layout = 0;
 		force_layout("");
 		read_config(s);
 		obs_data_release(s);
@@ -3067,23 +3198,47 @@ static void show_phone(obs_properties_t *props)
 	char ip[4][16], url[80];
 	const int n = web.on ? web_addresses(ip, 4) : 0;
 	if (!web.on) {
-		dstr_copy(&text, "Biến điện thoại thành bàn phím hai nút: MULTIVIEW (vào / ra nhiều màn) và TAB (đổi màn chính).<br>Điện thoại và máy này phải chung một mạng Wi-Fi.");
+		dstr_copy(&text, "Biến điện thoại thành bàn phím: vào / ra nhiều màn, đổi màn chính, chọn và lưu bố cục.<br>Điện thoại và máy này phải chung một mạng Wi-Fi.");
 	} else if (!n) {
 		dstr_copy(&text, "Đã bật nhưng máy này chưa nối vào mạng nội bộ nào.");
 	} else {
-		snprintf(url, sizeof(url), "http://%s:%d/#%s", ip[0], web.port, web.key);
+		snprintf(url, sizeof(url), "http://%s:%d/%s", ip[0], web.port, web.key);
 		qr_picture(&text, url);
-		dstr_catf(&text, "<br>Mở camera điện thoại, quét mã này. Hoặc gõ: %s", url);
+		dstr_catf(&text, "<br>Mở camera điện thoại, quét mã này. Hoặc gõ http://%s:%d rồi nhập mã:"
+				 "<br><span style=\"font-size:22pt;font-weight:bold\">%.3s %s</span>",
+			  ip[0], web.port, web.key, web.key + 3);
 		for (int i = 1; i < n; i++)
-			dstr_catf(&text, "<br>Nếu không vào được, thử: http://%s:%d/#%s", ip[i], web.port, web.key);
-		dstr_cat(&text, "<br>Windows hỏi tường lửa thì bấm Cho phép (Allow). Ai có mã này đều bấm được hai nút, "
+			dstr_catf(&text, "<br>Nếu không vào được, thử: http://%s:%d", ip[i], web.port);
+		dstr_cat(&text, "<br>Windows hỏi tường lửa thì bấm Cho phép (Allow). Ai có mã này đều điều khiển được, "
 				"đừng để lộ khi đang live.");
+		struct web_seen last = {0};
+		EnterCriticalSection(&web.lock);
+		for (int i = 0; i < 8; i++)
+			if (web.seen[i].at > last.at)
+				last = web.seen[i];
+		LeaveCriticalSection(&web.lock);
+		dstr_catf(&text, "<br>Đang nối: %d / %d điện thoại.", web_phones(), (int)web.max);
+		if (last.at)
+			dstr_catf(&text, "<br>Lần gọi gần nhất: máy %s, %s, %d phút trước.", last.ip, last.what,
+				  (int)((GetTickCount64() - last.at) / 60000));
+		else
+			dstr_cat(&text, "<br>Chưa có điện thoại nào gọi tới máy này.");
 	}
 	obs_property_set_description(obs_properties_get(props, "phone_info"), text.array);
 	obs_property_set_description(obs_properties_get(props, "phone_switch"),
 				     web.on ? "Tắt điều khiển bằng điện thoại" : "Bật điều khiển bằng điện thoại");
 	obs_property_set_visible(obs_properties_get(props, "phone_key"), web.on);
 	dstr_free(&text);
+}
+
+/* Nam trong phone.json chu khong theo bo scene, vi ma va cong cung vay */
+static bool on_phone_max(void *priv, obs_properties_t *props, obs_property_t *p, obs_data_t *s)
+{
+	UNUSED_PARAMETER(priv);
+	UNUSED_PARAMETER(props);
+	UNUSED_PARAMETER(p);
+	web_set_max((int)obs_data_get_int(s, "phone_max"));
+	return false;
 }
 
 static bool on_phone_switch(obs_properties_t *props, obs_property_t *p, void *data)
@@ -3112,14 +3267,56 @@ static bool on_phone_key(obs_properties_t *props, obs_property_t *p, void *data)
 	return true;
 }
 
-/* Dien thoai chi co hai nut, nen may chu cung chi nhan dung hai lenh */
+static bool have_custom(void)
+{
+	const int n = on_air() ? order_count : 0;
+	for (int c = n ? n : 1; c <= (n ? n : MAXP); c++)
+		for (int i = 0; i < NSLOT; i++)
+			if (cfg.has_custom[c][i])
+				return true;
+	return false;
+}
+
+/* Bo cuc dang hien tren dien thoai */
+static const char *shown_layout(void)
+{
+	return on_air() ? cfg.layout : *phone_layout ? phone_layout : chosen_layout;
+}
+
+static void pick_layout(const char *v)
+{
+	if (!is(v, "right") && !is(v, "left") && !is(v, "even") && !(is(v, "custom") && have_custom()))
+		return;
+	snprintf(phone_layout, sizeof(phone_layout), "%s", v);
+	request(REQ_PICK);
+}
+
+/* Bo cuc dang hien thanh mac dinh cua phim chinh, giong nhu chon trong bang thiet lap */
+static void save_layout(void)
+{
+	char v[16];
+	snprintf(v, sizeof(v), "%s", shown_layout());
+	obs_data_t *s = obs_source_get_settings(settings_source);
+	obs_data_set_string(s, "layout", v);
+	read_config(s);
+	obs_data_release(s);
+	*phone_layout = 0;
+	force_layout("");
+	obs_frontend_save();
+}
+
+/* May chu chi nhan dung bon lenh cua bon nut */
 static void web_do(obs_data_t *d)
 {
 	const char *a = obs_data_get_string(d, "a");
 	if (is(a, "toggle"))
-		request(REQ_TOGGLE);
+		request(REQ_PHONE);
 	else if (is(a, "next"))
 		request(REQ_NEXT);
+	else if (is(a, "layout"))
+		pick_layout(obs_data_get_string(d, "v"));
+	else if (is(a, "save"))
+		save_layout();
 }
 
 static void task_web_do(void *param)
@@ -3139,6 +3336,9 @@ static void task_web_state(void *param)
 		obs_data_t *d = obs_data_create();
 		obs_data_set_bool(d, "ready", true);
 		obs_data_set_bool(d, "inside", on_air());
+		obs_data_set_bool(d, "custom", have_custom());
+		obs_data_set_string(d, "layout", shown_layout());
+		obs_data_set_string(d, "saved", chosen_layout);
 		text = bstrdup(obs_data_get_json(d));
 		obs_data_release(d);
 	}
@@ -3195,6 +3395,7 @@ static obs_properties_t *settings_properties(void *data)
 						 {"Nhanh rồi hãm dần", "out"},
 						 {"Nảy nhẹ ở cuối", "back"},
 						 {"Đều", "linear"}};
+	static const char *const arts[][2] = {{"Bối cảnh trận đánh AOE", "battle"}, {"Nền mờ của màn chính", "blur"}};
 	static const char *const fits[][2] = {{"Vừa khung, giữ tỉ lệ", "fit"},
 					      {"Lấp đầy, cắt phần thừa", "fill"},
 					      {"Kéo giãn đầy khung", "stretch"}};
@@ -3251,7 +3452,8 @@ static obs_properties_t *settings_properties(void *data)
 	obs_properties_add_bool(look, "frame", "Vẽ khung quanh các ô");
 	obs_properties_add_color(look, "frame_color", "Màu khung");
 	CHOICE(look, "names", "Tên người chơi trên game", names);
-	obs_properties_add_bool(look, "backdrop", "Lấp chỗ trống bằng nền mờ của màn chính");
+	obs_properties_add_bool(look, "backdrop", "Lấp chỗ trống bằng hình nền");
+	CHOICE(look, "back_art", "Hình nền", arts);
 	obs_properties_add_int_slider(look, "margin", "Lề ngoài (px)", 0, 80, 1);
 	obs_properties_add_int_slider(look, "gap", "Khoảng cách giữa các ô (px)", 0, 60, 1);
 	CHOICE(look, "entry", "Kiểu xuất hiện", entries);
@@ -3266,6 +3468,11 @@ static obs_properties_t *settings_properties(void *data)
 
 	obs_properties_t *phone = obs_properties_create();
 	obs_properties_add_text(phone, "phone_info", "", OBS_TEXT_INFO);
+	obs_property_t *most = obs_properties_add_int(phone, "phone_max", "Số điện thoại được phép nối", 1, WEB_MAX, 1);
+	obs_data_t *mine = obs_source_get_settings(settings_source);
+	obs_data_set_int(mine, "phone_max", web.max);
+	obs_data_release(mine);
+	obs_property_set_modified_callback2(most, on_phone_max, NULL);
 	obs_properties_add_button2(phone, "phone_switch", "Bật điều khiển bằng điện thoại", on_phone_switch, NULL);
 	obs_properties_add_button2(phone, "phone_key", "Đổi mã (ngắt các điện thoại đã kết nối)", on_phone_key, NULL);
 	obs_properties_add_group(props, "phone", "Điều khiển bằng điện thoại", OBS_GROUP_NORMAL, phone);
@@ -3487,6 +3694,7 @@ static void stop_everything(void)
 	memset(players, 0, sizeof(players));
 	order_count = 0;
 	expanded = false;
+	*phone_layout = 0;
 	force_layout("");
 	*prev_scene = 0;
 }

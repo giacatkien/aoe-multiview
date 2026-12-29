@@ -2,8 +2,8 @@
 
 ## Cài đặt
 
-1. Đóng OBS.
-2. Chạy **AOE-Multiview-Setup.exe**, bấm **Cài đặt**, rồi **Mở OBS**.
+1. Chạy **OBS-AOE-Multiview-Setup.exe**, bấm **Cài đặt**. Cài được cả khi OBS đang mở.
+2. OBS đang mở thì tắt rồi mở lại để nhận plugin.
 3. Trong OBS, vào **Settings > Hotkeys**, tìm **AOE: Bật / tắt nhiều màn** và gán một phím.
 
 Cần OBS 33.0 trở lên. Bộ cài chưa có chữ ký số, nên Windows có thể hiện "Windows protected your PC". Khi đó bấm **More info > Run anyway**.
@@ -31,12 +31,12 @@ Muốn luôn hiện đúng 1, 2, 3 hoặc 4 người: chọn ở **Tools > AOE M
 
 ## Chọn bố cục
 
-![Các bố cục cho 2, 3 và 4 người](hinh/bo-cuc.png)
+![Các bố cục cho 2, 3 và 4 người](../../hinh/bo-cuc.png)
 
 Chọn ở **Tools > AOE Multiview > Bố cục**, hình minh họa nằm ngay bên dưới ô chọn:
 
 - **Màn phụ bên phải**, **Màn phụ bên trái:** một màn chính to, các màn phụ nhỏ.
-- **Cân bằng:** các màn game to bằng nhau ở trên, camera nhỏ hơn ở dưới. Mỗi người có một chỗ cố định theo thứ tự trong danh sách Scenes. 3 người thì game chiếm ba góc, ba camera nằm ở góc dưới bên phải. 4 người thì game xếp 2 x 2.
+- **Cân bằng:** các màn game to bằng nhau ở trên, camera nhỏ hơn ở dưới. Người ở màn chính nằm ô đầu tiên, góc trên bên trái. 3 người thì game chiếm ba góc, ba camera nằm ở góc dưới bên phải. 4 người thì game xếp 2 x 2.
 
 Ở kiểu cân bằng, người đang có tiếng được tô vàng bảng tên.
 
@@ -54,9 +54,8 @@ Hai phím dưới chưa gán sẵn, cần dùng thì tự gán. Đang ở nhiề
 
 ## Phím TAB: đổi màn phụ thành màn chính
 
-Đang ở nhiều màn, bấm **TAB**: người kế tiếp lên màn chính, màn chính cũ xuống chỗ của người đó, tiếng đổi theo. Bấm tiếp để lần lượt qua từng người. Bấm phím thu về thì về scene của người đang ở màn chính.
+Đang ở nhiều màn, bấm **TAB**: người kế tiếp lên màn chính, màn chính cũ xuống chỗ của người đó, tiếng đổi theo. Ở bố cục cân bằng, hai màn game đổi chỗ cho nhau và camera đi theo game. Bấm tiếp để lần lượt qua từng người. Bấm phím thu về thì về scene của người đang ở màn chính.
 
-- Kiểu cân bằng: các ô đứng yên, chỉ tiếng và bảng tên vàng chuyển sang người kế tiếp.
 - 1 người: chuyển sang người chơi khác đang phát, nếu có.
 - Ngoài scene nhiều màn, phím này không làm gì. Alt+Tab và Ctrl+Tab cũng không bị tính.
 - OBS nhận phím cả khi bạn đang gõ ở chương trình khác. Nếu hay bấm TAB trên máy phát, đổi phím ở **Settings > Hotkeys**, mục **AOE: Đổi màn phụ thành màn chính**.
@@ -68,27 +67,34 @@ Hai phím dưới chưa gán sẵn, cần dùng thì tự gán. Đang ở nhiề
 3. Windows hỏi tường lửa thì bấm **Cho phép (Allow)**, chọn mạng riêng (Private).
 4. Mở camera điện thoại, quét mã QR. Trang hiện ra trong trình duyệt, không cần cài ứng dụng. Muốn mở nhanh lần sau thì chọn **Thêm vào màn hình chính**.
 
-Điện thoại chỉ hiện hai nút lớn, không hiện tên scene hay nguồn nào:
+![Trang điều khiển trên điện thoại](../../hinh/dien-thoai.png)
 
-- **MULTIVIEW:** vào / ra nhiều màn, giống phím chính. Nút sáng vàng khi đang ở nhiều màn.
+Trang vừa khít một màn hình, cầm dọc hay ngang đều không phải cuộn. Có bốn nút, không hiện tên scene hay nguồn nào:
+
+- **MULTIVIEW:** vào / ra nhiều màn. Nút sáng vàng khi đang ở nhiều màn.
 - **TAB:** đổi màn phụ thành màn chính. Nút mờ đi khi không ở nhiều màn.
+- **BỐ CỤC:** chọn phụ bên phải, phụ bên trái, cân bằng, hoặc bố cục riêng nếu bạn đã lưu. Đang ở nhiều màn thì các ô chạy sang ngay, không thì lần bấm MULTIVIEW sau mới dùng.
+- **LƯU:** đặt bố cục đang chọn làm mặc định cho phím chính, giống như chọn trong bảng cài đặt. Nút sáng lên khi bố cục đang chọn khác bố cục đã lưu.
 
 Lưu ý:
 
-- Ai có mã QR đều bấm được hai nút này. Đừng để lộ khi đang live. Lỡ lộ thì bấm **Đổi mã**: các điện thoại cũ bị ngắt, quét lại mã mới.
+- Ai có mã QR đều điều khiển được. Đừng để lộ khi đang live. Lỡ lộ thì bấm **Đổi mã**: các điện thoại cũ bị ngắt, quét lại hoặc nhập mã mới.
 - Chỉ máy trong mạng nội bộ vào được. Đường truyền không mã hóa, nên chỉ bật trong mạng của bạn, đừng bật ở Wi-Fi công cộng.
+- Bảng cài đặt có dòng **Lần gọi gần nhất**: cho biết điện thoại đã gọi tới máy này chưa và vướng ở đâu. Đóng bảng rồi mở lại để xem dòng mới.
+- Mất kết nối thì trang tự nối lại. Trang hỏi mã thì nhập **6 số** đang hiện trong bảng cài đặt, không cần quét lại. Nhập sai 10 lần trong một phút thì bị khóa một phút, máy đang nối không bị ảnh hưởng.
+- **Số điện thoại được phép nối** mặc định là 1. Máy thứ hai sẽ thấy báo đã đủ điện thoại. Muốn đổi máy thì đóng trang ở máy cũ rồi chờ khoảng 10 giây, hoặc tăng số này lên (tối đa 8).
 - Không vào được trang: kiểm tra điện thoại không dùng 4G hoặc Wi-Fi khách, rồi vào Windows Security > Firewall > **Allow an app through firewall**, tích ô Private cho OBS.
 - Máy đổi địa chỉ mạng thì quét lại mã QR.
 
 ## Khung, bảng tên và nền
 
-Plugin tự vẽ khung quanh các ô, tên người chơi (lấy từ tên scene), và lấp chỗ trống bằng nền mờ của màn chính.
+Plugin tự vẽ khung quanh các ô, tên người chơi (lấy từ tên scene), và lấp chỗ trống bằng tranh trận đánh AOE, mỗi chỗ một góc tranh khác nhau.
 
 Chỉnh ở **Tools > AOE Multiview**, nhóm **Bố cục và hiệu ứng**:
 
 - **Vẽ khung quanh các ô**, **Màu khung**.
 - **Tên người chơi trên game:** góc trên trái, góc dưới trái, hoặc không hiện.
-- **Lấp chỗ trống bằng nền mờ của màn chính.**
+- **Lấp chỗ trống bằng hình nền**, và **Hình nền**: bối cảnh trận đánh AOE, hoặc nền mờ của màn chính.
 
 Khung và nền là hai nguồn **AOE Khung**, **AOE Nền** trong scene AOE MULTIVIEW, đã khóa sẵn. Đừng xóa, muốn tắt thì bỏ chọn ở trên.
 
@@ -131,7 +137,7 @@ Vào **Tools > AOE Multiview** để xem kết quả nhận diện. Nếu sai, c
 1. Bấm phím để vào nhiều màn, kéo các ô trong khung xem của OBS.
 2. Vào **Tools > AOE Multiview**, bấm **Lưu vị trí các ô hiện tại làm bố cục riêng**. Bố cục 1, 2, 3 và 4 người được lưu riêng.
 
-Có thể thêm logo, khung viền của bạn vào scene **AOE MULTIVIEW**. Plugin chỉ di chuyển các ô của nó. Muốn dùng ảnh nền riêng thì bỏ chọn nền mờ.
+Có thể thêm logo, khung viền của bạn vào scene **AOE MULTIVIEW**. Plugin chỉ di chuyển các ô của nó. Muốn dùng ảnh nền riêng thì bỏ chọn **Lấp chỗ trống bằng hình nền**.
 
 ## Lưu ý khi phát trực tiếp
 
@@ -139,4 +145,4 @@ Có thể thêm logo, khung viền của bạn vào scene **AOE MULTIVIEW**. Plu
 
 ## Dành cho người sửa mã
 
-Mã nguồn ở thư mục `src`. Chạy `bash src/make-installer.sh` để tạo lại bộ cài. Thư mục `_build` chứa trình biên dịch và mã nguồn OBS; xóa được nếu không cần sửa plugin.
+Mã nguồn bản OBS ở `obs/aoe-multiview`. Chạy `bash obs/aoe-multiview/make-installer.sh` để tạo lại bộ cài. Thư mục `_build` chứa trình biên dịch và mã nguồn OBS; xóa được nếu không cần sửa plugin.

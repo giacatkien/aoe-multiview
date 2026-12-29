@@ -6,9 +6,8 @@ Cần OBS Studio 33 trở lên, Windows 64-bit.
 
 ## Cài đặt
 
-1. Đóng OBS.
-2. Chạy `Man-Doc-Setup.exe`, bấm **Cài đặt**. Bộ cài chưa có chữ ký số nên Windows có thể hiện cảnh báo: bấm **More info > Run anyway**.
-3. Mở OBS. Khung **Màn dọc 9:16** tự hiện ở lần đầu. Kéo khung vào cạnh cửa sổ OBS để gắn cố định.
+1. Chạy `OBS-Man-Doc-Setup.exe`, bấm **Cài đặt**. Cài được cả khi OBS đang mở. Bộ cài chưa có chữ ký số nên Windows có thể hiện cảnh báo: bấm **More info > Run anyway**.
+2. Mở OBS, hoặc tắt rồi mở lại nếu nó đang chạy. Khung **Màn dọc 9:16** tự hiện ở lần đầu. Kéo khung vào cạnh cửa sổ OBS để gắn cố định.
 
 Lỡ tắt khung thì mở lại ở menu **Docks** hoặc **Tools > Màn dọc 9:16**.
 
@@ -83,4 +82,4 @@ Camera ảo chỉ có hình, không có tiếng.
 
 ## Gỡ cài đặt
 
-Đóng OBS, vào **Settings > Apps** của Windows, gỡ **Màn dọc 9:16 (plugin OBS)**. Scene, nguồn và video đã ghi vẫn còn.
+Vào **Settings > Apps** của Windows, gỡ **Màn dọc 9:16 (plugin OBS)**. OBS đang mở thì plugin mất hẳn ở lần mở sau. Scene, nguồn và video đã ghi vẫn còn.
