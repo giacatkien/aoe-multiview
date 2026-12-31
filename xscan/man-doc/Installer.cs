@@ -13,8 +13,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Màn dọc 9:16 cho XScan Studio")]
 [assembly: AssemblyProduct("Màn dọc 9:16")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 /// Mot thu muc XScan Studio
 class Target
@@ -25,7 +25,7 @@ class Target
 
 static class Program
 {
-    public const string Version = "1.0";
+    public const string Version = "1.1";
     const string Id = "man-doc-916";
     static readonly Version MinVersion = new Version(32, 2);
 

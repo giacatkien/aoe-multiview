@@ -22,12 +22,12 @@ LIVE TIKTOK SHOP:
 
 ## Tải về
 
-AOE Multiview 1.1, Màn dọc 9:16 1.0. Mỗi chương trình một bản riêng, không dùng lẫn được:
+Bộ 1.2 gồm AOE Multiview 1.1 và Màn dọc 9:16 1.1. Mỗi chương trình một bản riêng, không dùng lẫn được:
 
 | Bạn dùng | Tải ở đây | Hướng dẫn |
 |---|---|---|
-| **OBS Studio** 33 trở lên | [Bản OBS 1.1](https://github.com/giacatkien/aoe-multiview/releases/tag/obs-v1.1) | [obs/HUONG-DAN.txt](obs/HUONG-DAN.txt) |
-| **XScan Studio** | [Bản XScan 1.1](https://github.com/giacatkien/aoe-multiview/releases/tag/xscan-v1.1) | [xscan/HUONG-DAN.md](xscan/HUONG-DAN.md) |
+| **OBS Studio** 33 trở lên | [Bản OBS 1.2](https://github.com/giacatkien/aoe-multiview/releases/tag/obs-v1.2) | [obs/HUONG-DAN.txt](obs/HUONG-DAN.txt) |
+| **XScan Studio** | [Bản XScan 1.2](https://github.com/giacatkien/aoe-multiview/releases/tag/xscan-v1.2) | [xscan/HUONG-DAN.md](xscan/HUONG-DAN.md) |
 
 Mỗi bản có hai bộ cài riêng cho hai plugin, và một file zip gồm cả hai.
 
@@ -46,6 +46,7 @@ Hướng dẫn đầy đủ: [AOE Multiview](obs/aoe-multiview/HUONG-DAN.md), [M
 Thêm một màn hình dọc ngay trong OBS / XScan, luôn đúng tỷ lệ 9:16, để ghi hình riêng hoặc đưa ra camera ảo. Hai plugin cài độc lập, dùng chung được với nhau.
 
 - Tạo nguồn mới hoặc lấy nguồn, scene từ màn chính sang, kéo thả để dàn cảnh.
+- Xoay camera 90°, 180° hoặc 270° bằng một nút, màn chính không bị xoay theo.
 - Ghi ra file dọc 1080 x 1920 hoặc 720 x 1280, cùng lúc với màn chính.
 - Chọn các scene cần ẩn: khi màn chính phát scene đó, màn dọc giữ lại scene gần nhất trước đó.
 
@@ -53,7 +54,7 @@ Thêm một màn hình dọc ngay trong OBS / XScan, luôn đúng tỷ lệ 9:16
 
 - `obs`: bản OBS Studio. `xscan`: bản XScan Studio. Mỗi thư mục có mã nguồn và bộ cài riêng của hai plugin.
 - `aoe-multiview`: plugin nhiều màn (C, libobs và obs-frontend-api). `phone.h`, `phone.html`: điều khiển bằng điện thoại. `draw.h`: mã QR và hình bố cục. `hinh`: tranh nền.
-- `man-doc`: plugin Màn dọc 9:16.
+- `man-doc`: plugin Màn dọc 9:16. Mã nằm trong `src`, mục lục ở đầu `src/man-doc.c`.
 - `dong-goi.sh`: biên dịch và đóng gói cả hai bản. Cần có trước trong `_build`: zig 0.17.1 (giải nén vào `_build/zig`) và mã nguồn OBS 33.0.1 (giải nén vào `_build/obs-src`).
 
 ## Giấy phép

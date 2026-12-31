@@ -29,11 +29,23 @@ Nguồn lấy từ màn chính là nguồn dùng chung, nên không phải nhậ
 | Di chuyển | Kéo hình. Hình tự hít vào mép và giữa; giữ **Ctrl** để tắt hít, giữ **Shift** để đi thẳng |
 | Phóng to, thu nhỏ | Kéo góc |
 | Cắt bớt | Kéo cạnh |
+| Xoay | Nút **Xoay** (mũi tên tròn) hoặc phím **R**, mỗi lần xoay phải 90°; **Shift + R** xoay trái |
 | Nhích từng chút | Phím mũi tên, thêm **Shift** để nhích xa hơn |
 | Lấp đầy, vừa khít, đưa vào giữa, đổi lớp | Chuột phải vào hình |
 | Ẩn, hiện | Ô vuông trước tên nguồn |
 | Xóa khỏi màn dọc | Phím **Delete** hoặc nút thùng rác |
 | Đổi lớp trên, dưới | Nút mũi tên lên, xuống |
+
+### Xoay camera
+
+Dùng khi camera gắn nằm nghiêng hoặc treo ngược.
+
+- Bấm vào hình ở màn dọc, rồi bấm nút **Xoay**: một lần là 90°, hai lần là 180°.
+- Hoặc chuột phải vào hình: **Xoay phải 90°**, **Xoay trái 90°**, **Xoay 180°**, **Bỏ xoay**.
+
+Xoay được mọi nguồn, không riêng camera. Hình đang **Lấp đầy** hoặc **Vừa khít** thì xoay xong vẫn như vậy. Hình đặt cỡ khác thì giữ nguyên cỡ, chỉ thu nhỏ khi dài hơn màn dọc. Camera ngang xoay 90° rồi chọn **Vừa khít** là kín cả màn dọc.
+
+Xoay chỉ có tác dụng ở màn dọc, màn chính vẫn như cũ. Danh sách nguồn ghi rõ nguồn nào đang xoay bao nhiêu độ. Khi hình đang xoay vẫn kéo góc, kéo cạnh để cắt như bình thường.
 
 ### Tự ẩn theo scene của màn chính
 

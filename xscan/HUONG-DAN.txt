@@ -1,5 +1,5 @@
 PLUGIN CHO XSCAN STUDIO
-AOE Multiview 1.1 và Màn dọc 9:16 1.0
+AOE Multiview 1.1 và Màn dọc 9:16 1.1
 
 CÀI ĐẶT
 1. Giải nén file zip này ra một thư mục.
@@ -16,6 +16,7 @@ SAU KHI CÀI
 - Ở nhiều màn, bấm TAB để đưa màn phụ lên màn chính, tiếng đổi theo.
 - Tools > AOE Multiview: chọn bố cục (có hình minh họa), bật điều khiển bằng điện thoại rồi quét mã QR.
 - Khung "Màn dọc 9:16" tự hiện ở lần mở đầu; lần sau mở bằng menu Docks hoặc Tools.
+- Màn dọc, xoay camera: bấm vào camera rồi bấm nút Xoay (mũi tên tròn), mỗi lần 90 độ; hoặc chuột phải chọn Xoay phải 90°, Xoay trái 90°, Xoay 180°. Màn chính không bị xoay theo.
 
 GỠ: chạy lại bộ cài, bấm Gỡ cài đặt.
 Bộ này chỉ dùng cho XScan Studio, không dùng cho OBS Studio.

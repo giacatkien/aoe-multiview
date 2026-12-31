@@ -12,12 +12,12 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Màn dọc 9:16 cho OBS Studio")]
 [assembly: AssemblyProduct("Màn dọc 9:16")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 static class Program
 {
-    public const string Version = "1.0";
+    public const string Version = "1.1";
     const string Id = "man-doc-916";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Id;
     static readonly Version MinObs = new Version(33, 0);
